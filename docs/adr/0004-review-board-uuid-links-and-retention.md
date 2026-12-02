@@ -1,6 +1,6 @@
 # ADR-0004: review-board boards live at a UUID link on review-board.pro100coder.dev for 90 days
 
-- **Status:** Accepted
+- **Status:** Accepted; upload access (one token → per-board keys) and the domain config amended by [ADR-0006](0006-public-board-service.md)
 - **Date:** 2026-11-29
 - **Deciders:** repo owner
 

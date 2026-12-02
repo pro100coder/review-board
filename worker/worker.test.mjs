@@ -171,6 +171,18 @@ test("publishing sets the board to expire after the retention period", async () 
 	assert.ok(Date.parse(again.expires) > Date.parse(expires), "a rebuild moves the date forward");
 });
 
+test("a board's key deletes the board before it expires", async () => {
+	const b = await api.board();
+	const other = await api.board();
+	await api.img(b, "a.webp");
+	await api.publish(b);
+	assert.equal((await api.call(`/api/boards/${b.id}`, { method: "DELETE", auth: other.key })).status, 401, "not with another board's key");
+	assert.equal((await api.call(`/api/boards/${b.id}`, { method: "DELETE", auth: b.key })).status, 200);
+	assert.equal((await api.call(`/b/${b.id}/`)).status, 404, "the page is gone");
+	assert.equal((await api.call(`/b/${b.id}/img/a.webp`)).status, 404, "its images are gone");
+	assert.equal((await api.votes(b)).status, 404, "its votes and key are gone");
+});
+
 test("the admin deletes any board, and only the admin", async () => {
 	const b = await api.board();
 	await api.img(b, "a.webp");

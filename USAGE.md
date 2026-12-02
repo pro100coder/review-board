@@ -1,83 +1,90 @@
-# review-board: как пользоваться
+# Using review-board
 
-Агент не меняет проект сразу. Сначала он раскладывает предложения на доске карточками «до / после». Ты решаешь по каждой: вносим, не вносим или обсудить. В проект попадает только то, что ты одобрил. Так можно ревьюить дизайн, тексты, документацию и всё остальное, что легко показать в виде «было / стало».
+The agent does not change your project right away. First it lays out its proposals as "before / after" cards on a board. You decide on each one: Apply, Skip or Discuss. Only what you approve reaches the project. This works for design, copy, docs and anything else that is easy to show as "now" and "proposed".
 
-Доску собирает код плагина в Docker, а показывает и хранит воркер в Cloudflare. Поэтому у Claude Code, Codex и любого другого агента она выглядит одинаково, а ссылка открывается откуда угодно, в том числе с телефона. Доски могут присылать агенты из любых проектов и с любых машин. Локально ничего не крутится: каждая команда агента запускает контейнер и сразу его гасит.
+The board is built by the plugin's code in Docker and served by a board server, the public one unless you [set up your own](SELF-HOSTING.md). It looks the same whether Claude Code, Codex or any other agent with a shell made it. The link opens anywhere, including your phone. Nothing runs locally: each agent command starts a container and stops it.
 
-## Перед первым запуском
+## Before the first run
 
-1. Установи плагин: `bin/harness-plugins sync` в репозитории harness или без него: `claude plugin marketplace add <папка этого репо>`, затем `claude plugin install review-board@review-board` (README.md, «Install»).
-2. Один раз разверни воркер и запиши адрес и токен в `~/.config/review-board/env` (README.md, раздел «Cloudflare»). Этот файл нужен на каждой машине, откуда агенты присылают доски.
-3. Первая команда соберёт образ с Playwright и wrangler, это несколько минут. Можно собрать заранее: `docker compose build cli`.
+1. Install the plugin ([README](README.md#quick-start)).
+2. Have Docker running. The first command pulls the image with Playwright (about 2 GB, once).
+3. Optional: to use your own server, put its address (and admin token, if you want to skip the public limits) into `~/.config/review-board/env`:
 
-На хосте нужны Docker и `sh`. Проект должен лежать внутри `~/Projects`: доска видит только эту папку.
+   ```sh
+   REVIEW_BOARD_URL=https://review-board.example.com
+   REVIEW_BOARD_TOKEN=<that server's API_TOKEN>
+   ```
 
-## Запустить ревью
+The agent runs the commands from your project. The container sees only that project's git repository (or the current folder), and the review folder is created inside it.
 
-Попроси агента обычными словами, например:
+## Start a review
 
-- «Сделай ревью дизайна главной страницы через доску»
-- «Предложи правки текстов лендинга на согласование»
-- «Вот список правок: …, оформи их доской»
+Ask the agent in plain words, for example:
 
-Агент назовёт цель и аспекты ревью одной строкой и создаст папку `design/review-<дата>-<тема>/` в проекте. Если проекта нет, папка будет в `~/Projects/_reviews/<тема>/`. Потом он подготовит скриншоты и прототипы, соберёт доску и пришлёт ссылку вида `https://review-board.pro100coder.dev/b/<uuid>/`. Ссылка и есть ключ: кто её знает, тот может голосовать, а подобрать чужую ссылку перебором практически невозможно. Не выкладывай её в публичные места. После этого агент останавливается и ждёт тебя.
+- "Review the home page design on a board"
+- "Propose landing page copy fixes for approval"
+- "Here is my list of changes: … Put them on a board"
 
-## Работа с доской
+The agent restates the goal and the review aspects in one line and creates `design/review-<date>-<topic>/` in the project. Without a project, it uses `~/.local/share/review-board/<topic>/`. It then prepares screenshots and prototypes, builds the board and sends you a link like `https://review-board.pro100coder.dev/b/<uuid>/`. The link is the key: whoever has it can vote, and it cannot be guessed. Do not post it anywhere public. The agent then stops and waits for you.
 
-**Карточка** показывает элемент, проблему и предложение. У визуальной карточки есть четыре режима: «До», «Сравнить» (ползунок поверх двух скриншотов), «Рядом» и «После». У текстовой карточки два блока: «Сейчас» и «Предлагаем».
+## Working with the board
 
-**Решение.** Под каждой карточкой три кнопки: «Вносим», «Не вносим», «Обсудить». Чтобы снять решение, нажми выбранную кнопку ещё раз.
+**A card** shows the element, the problem and the proposal. A visual card has four modes: Before, Compare (a slider over the two screenshots), Side by side and After. A text card shows two blocks, Now and Proposed, with a word diff.
 
-**Комментарий.** Поле «Комментарии к правке» нужно для уточнений вроде «да, но цвет потемнее». Отправить комментарий: ⌘/Ctrl+Enter или кнопка. Агент получит текст дословно и будет учитывать его при внедрении.
+**Decision.** Each card has three buttons: Apply, Skip, Discuss. Click the selected one again to clear it.
 
-**Пометки** показывают, к какому месту картинки относится замечание.
-1. Нажми «Пометить».
-2. Обведи место мышью на «До» или «После», или просто кликни в нужную точку.
-3. Напиши, что не так (без комментария пометку не сохранить), и нажми «Сохранить».
+**Comments.** Use the comment box for details like "yes, but a darker color". Send with ⌘/Ctrl+Enter or the Add button. The agent receives the text verbatim and follows it when implementing.
 
-У каждой пометки свой номер. Esc закрывает незаконченную пометку, второе нажатие Esc выключает режим рисования.
+**Marks** show which spot of a screenshot a remark is about.
+1. Press Mark.
+2. Circle the spot on Before or After, or click a point.
+3. Write what is wrong (a mark cannot be saved without a comment) and press Save.
 
-**Навигация.**
-- Фильтры наверху: «Все», «Без решения», «Вносим», «Обсудить», «Высокий».
-- Список разделов: группы карточек.
-- Кнопки «↑ Предыдущая / Следующая ↓» в углу, или клавиши K и J (на русской раскладке тоже работают).
+Each mark gets its own number. Esc closes an unfinished mark; a second Esc turns drawing off.
 
-**«Готово»** вверху страницы нажми, когда разберёшь все карточки. Повторное нажатие снимает отметку.
+**Navigation.**
+- Filters at the top: All, Undecided, Apply, Discuss, High.
+- The section list on the left: groups of cards.
+- Previous / Next in the corner, or the K and J keys.
 
-Всё сохраняется сразу, вкладку можно закрыть в любой момент. Решения хранятся в Cloudflare, а не в браузере. Доска живёт 3 месяца (90 дней) с последней сборки, потом удаляется вместе с решениями; пересборка продлевает срок.
+**Done** at the top: press it when you have gone through every card. Press again to clear it.
 
-## Вернуть решения агенту
+Everything is saved at once, so you can close the tab at any time. Decisions are stored on the board server, not in the browser. A board lives 90 days after its last build and is then deleted with its decisions; a rebuild extends it.
 
-Напиши в чат «заполнил», «готово» или что-то похожее. Дальше агент:
-1. читает решения с доски вместе с комментариями и пронумерованными пометками на скриншотах;
-2. спрашивает отдельно про карточки «Обсудить» и карточки без решения;
-3. вносит только «Вносим», по правилам проекта: с тестами, проверками и отдельной веткой.
+## Hand the decisions back
 
-Push, деплой и MR агент делает только после отдельного «да».
+Write "done" (or similar) in the chat. The agent then:
+1. reads the decisions from the board, with comments and numbered marks drawn onto the screenshots;
+2. asks you separately about Discuss cards and cards without a decision;
+3. implements only the Apply cards, under the project's own rules: tests, checks, a separate branch.
 
-## Что лежит в папке ревью
+Push, deploy and merge requests happen only after a separate "yes" from you.
 
-| Путь | Что это |
+## What is in the review folder
+
+| Path | What it is |
 |---|---|
-| `board.json` | название доски, группы и `id` доски из ссылки (UUID) |
-| `<группа>/manifest.json`, `before/`, `after/`, `proto/`, `capture.sh` | карточки, скриншоты, прототипы и команды для повторной съёмки |
-| `marks/` | скриншоты с нарисованными пометками, для агента |
-| `out/index.html` | собранная доска |
+| `board.json` | board title, groups, and the board's `id` (from the link) and `key` (for uploads and reading votes) |
+| `<group>/manifest.json`, `before/`, `after/`, `proto/`, `capture.sh` | cards, screenshots, prototypes and the commands to re-shoot them |
+| `marks/` | screenshots with your marks drawn on them, for the agent |
+| `out/board.json`, `out/img/` | what gets uploaded: the board's data and WebP images |
+| `out/index.html` | a local preview of the board (voting works only at the link) |
 
-Агент добавляет папку ревью в `.gitignore` проекта. Чтобы забыть ревью, удали папку целиком. Копия доски и голоса в Cloudflare удалятся сами через 90 дней после последней сборки.
+The agent adds the review folder to the project's `.gitignore`, so the key never lands in git. To forget a review, delete the folder. The server copy and the votes are deleted by themselves 90 days after the last build.
 
-## Если что-то не так
+## Troubleshooting
 
-| Симптом | Что делать |
+| Symptom | What to do |
 |---|---|
-| После правки `worker/` доска ведёт себя по-старому | задеплой воркер заново (README.md, «Cloudflare») |
-| `set REVIEW_BOARD_URL and REVIEW_BOARD_TOKEN …` | нет файла `~/.config/review-board/env` на этой машине |
-| `… 401 …` | токен в `~/.config/review-board/env` не совпадает с секретом воркера |
-| Первая команда долго молчит | собирается образ с Playwright, это один раз на несколько минут |
-| `review_dir must be an absolute path under …` | проект лежит вне `~/Projects`. Перенеси его или задай `REVIEW_BOARD_ROOT` в окружении агента |
-| `…/board.json exists; pick another review dir` | доска с таким путём уже есть. Попроси агента взять другое имя или удали старую папку |
-| `board not built yet: run build` | попроси агента собрать доску заново |
-| Ссылка отвечает `{"error":"not found"}` | доска удалена по сроку (90 дней с последней сборки). Агент может собрать её заново по той же ссылке, но прежние решения не вернутся |
-| Codex работает по старой версии плагина | Codex хранит копию плагина. Подними `version` в `.codex-plugin/plugin.json` и переустанови плагин |
+| The first command is silent for a long time | Docker is pulling or building the image with Playwright, once |
+| `review_dir must be an absolute path under …` | the review folder is outside the project the agent runs in. The error names the allowed folder; set `REVIEW_BOARD_ROOT` to allow another one |
+| `cannot reach the board server …` | no network, or `REVIEW_BOARD_URL` points to a server that is down |
+| `… 401 … REVIEW_BOARD_TOKEN …` | the token in `~/.config/review-board/env` is not that server's `API_TOKEN`. Remove it to publish as a public user |
+| `… 429 … boards per hour …` | the public server's limit per address. Wait an hour, or use your own server |
+| `… 403 … public uploads are off …` | that server is private. Set its `REVIEW_BOARD_TOKEN`, or use another server |
+| `…/board.json exists; pick another review dir` | a board with that folder already exists. Ask the agent for another name, or delete the old folder |
+| `board not built yet: run build` | ask the agent to build the board |
+| The link answers `{"error":"not found"}` | the board was deleted (90 days after its last build). The next `build` publishes it again under a new link; the old decisions do not come back |
+| Codex runs an old version of the plugin | Codex keeps a copy of the plugin. Reinstall it after an update |
 
-Как это устроено и почему так: `README.md` рядом и `docs/adr/0001-review-board-mcp-plugin.md`, `docs/adr/0002-review-board-on-demand.md`.
+How it works and why: [ARCHITECTURE.md](ARCHITECTURE.md) and [docs/adr/](docs/adr/README.md).

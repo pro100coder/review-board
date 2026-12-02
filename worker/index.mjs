@@ -7,6 +7,7 @@
 //   PUT  /api/boards/<id>/img/<name>.webp   Bearer <key>   an image (BOARD_MAX_IMAGES, BOARD_MAX_MB)
 //   PUT  /api/boards/<id>/board.json        Bearer <key>   the board's data; publishes it → {expires}
 //   GET  /api/boards/<id>                   Bearer <key>   the votes: {decisions, comments, state}
+//   DELETE /api/boards/<id>                 Bearer <key>   delete the board now
 // Admin, `Bearer <API_TOKEN>`:
 //   DELETE /api/admin/boards/<id>                     delete a board now (an abuse report)
 //   PUT|DELETE /api/admin/bans/<ip>                   stop or allow board uploads from an address
@@ -193,6 +194,10 @@ async function agentApi(req, env, path) {
 	const status = await stub.auth(await sha256(bearer(req)));
 	if (status !== 200) return status === 404 ? notFound() : json({ error: "wrong board key" }, 401);
 	if (req.method === "GET" && !file) return json(await stub.dump());
+	if (req.method === "DELETE" && !file) {
+		await stub.purge();
+		return json({ ok: true });
+	}
 	if (req.method !== "PUT" || !file) return notFound();
 	if (await limiter(env, req).banned()) return json({ error: "uploads from this address are blocked" }, 403);
 	if (file === "board.json") {

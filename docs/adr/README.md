@@ -36,5 +36,6 @@ A bug fix, refactor, or feature that slots into existing patterns does **not** n
 | [0001](0001-review-board-mcp-plugin.md) | review-board as a plugin with its own MCP server and local board | Accepted (MCP server superseded by 0002) |
 | [0002](0002-review-board-on-demand.md) | review-board runs on demand from the skill instead of as an MCP server | Accepted (local board server superseded by 0003) |
 | [0003](0003-review-board-on-cloudflare.md) | review-board boards are served and stored by a Cloudflare Worker | Accepted (ids, domain and retention amended by 0004) |
-| [0004](0004-review-board-uuid-links-and-retention.md) | review-board boards live at a UUID link on review-board.pro100coder.dev for 90 days | Accepted |
+| [0004](0004-review-board-uuid-links-and-retention.md) | review-board boards live at a UUID link on review-board.pro100coder.dev for 90 days | Accepted (upload access and domain config amended by 0006) |
 | [0005](0005-review-board-own-repository.md) | review-board lives in its own repository, which is also its marketplace | Accepted |
+| [0006](0006-public-board-service.md) | review-board is a public board service with per-board keys and server-rendered pages | Accepted |
