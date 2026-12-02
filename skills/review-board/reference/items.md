@@ -43,4 +43,4 @@ One proposal = one item. A group's `manifest.json` is an array of items; paths a
 Board db (written by the page to the board server, read back with `bin/review-board decisions`):
 - `decisions/<item id>` → `{ status: "yes" | "no" | "discuss", by, at }`. No document = no decision.
 - `comments/<auto id>` → `{ item, text, by, at, marks? }`. `marks` = `[{ side: "before" | "after", pts: [[x, y], …] }]`: the stroke (or single point) drawn on that shot, coordinates 0–1 of the image. Every stroke opens a form at once and is saved only together with its comment text, so a marked comment always says what is wrong. Each stroke has its own number, counted per item in time order; deleting the comment deletes its stroke and renumbers the rest. Older boards saved a single `mark` or several strokes in one comment; the board and `decisions` read both and number every stroke.
-- `state/done` → `{ at }` once the user pressed Done; `decisions` reports it as `done: true`.
+- `state/done` → `{ at }` once the user pressed Finish review (Done in older boards); `decisions` reports it as `done: true`.

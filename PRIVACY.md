@@ -13,7 +13,7 @@ This page covers the public board server at `review-board.pro100coder.dev`, whic
 | The times of recent board creations, per address (the server knows the address only as an internal object id) | the hourly limit per address | until the next board from that address, which drops entries older than an hour |
 | A ban flag for an address, if an admin set one | abuse | until lifted |
 
-The server sets no cookies, has no accounts and runs no analytics. Cloudflare processes requests (including your IP address) and keeps Worker logs for a few days. See [Cloudflare's privacy policy](https://www.cloudflare.com/privacypolicy/).
+The server sets no cookies, has no accounts and runs no analytics. The board page itself keeps two things in your browser's local storage, never sent anywhere: your theme choice and the list of boards you opened in that browser (title, link, progress, deletion date), shown under Past reviews. Forget removes a board from that list; clearing the site's data removes all of it. Cloudflare processes requests (including your IP address) and keeps Worker logs for a few days. See [Cloudflare's privacy policy](https://www.cloudflare.com/privacypolicy/).
 
 Nothing about your machine is uploaded: the plugin sends the board data with paths relative to the review folder, and the images.
 

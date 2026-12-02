@@ -29,11 +29,11 @@ The agent restates the goal and the review aspects in one line and creates `desi
 
 ## Working with the board
 
-**A card** shows the element, the problem and the proposal. A visual card has four modes: Before, Compare (a slider over the two screenshots), Side by side and After. A text card shows two blocks, Now and Proposed, with a word diff.
+**A card** shows the element, the problem and the proposal. A visual card has four modes: Before, Slider (a slider over the two screenshots), Side by side and After. A text card shows two blocks, Now and Proposed, with a word diff.
 
-**Decision.** Each card has three buttons: Apply, Skip, Discuss. Click the selected one again to clear it.
+**Decision.** Each card has three buttons in its header: Skip, Discuss, Apply. Click the selected one again to clear it. The bar at the bottom of the screen has the same buttons for the card you are looking at, and the A, S and D keys apply, skip or discuss it and move to the next card.
 
-**Comments.** Use the comment box for details like "yes, but a darker color". Send with ⌘/Ctrl+Enter or the Add button. The agent receives the text verbatim and follows it when implementing.
+**Comments.** Use the comment box for details like "yes, but a darker color". Send with ⌘/Ctrl+Enter or the Comment button. The agent receives the text verbatim and follows it when implementing.
 
 **Marks** show which spot of a screenshot a remark is about.
 1. Press Mark.
@@ -43,11 +43,15 @@ The agent restates the goal and the review aspects in one line and creates `desi
 Each mark gets its own number. Esc closes an unfinished mark; a second Esc turns drawing off.
 
 **Navigation.**
-- Filters at the top: All, Undecided, Apply, Discuss, High.
-- The section list on the left: groups of cards.
-- Previous / Next in the corner, or the K and J keys.
+- The list on the left: every card by section, with its decision. Filters above it: All, Open (no decision yet), High, Apply, Skip, Discuss.
+- Previous / Next in the bar at the bottom, or the K and J keys.
+- On a phone the list opens from Cards at the top left, and the bottom bar stays under your thumb.
 
-**Done** at the top: press it when you have gone through every card. Press again to clear it.
+**Finish review** at the top: press it when you have gone through every card. Press again to clear it.
+
+**Theme.** Auto follows your system; Theme switches to Light or Dark, and this browser remembers the choice.
+
+**Past reviews** lists every board you opened in this browser, newest first, with its progress and the date the server deletes it. The list lives only in this browser: another device has its own. Forget removes a board from the list, not from the server.
 
 Everything is saved at once, so you can close the tab at any time. Decisions are stored on the board server, not in the browser. A board lives 90 days after its last build and is then deleted with its decisions; a rebuild extends it.
 

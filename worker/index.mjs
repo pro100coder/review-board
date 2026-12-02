@@ -201,8 +201,11 @@ async function agentApi(req, env, path) {
 	if (req.method !== "PUT" || !file) return notFound();
 	if (await limiter(env, req).banned()) return json({ error: "uploads from this address are blocked" }, 403);
 	if (file === "board.json") {
-		await env.BOARDS.put(`${id}/board.json`, JSON.stringify(cleanBoard(await readJson(req))));
-		return json({ ok: true, expires: await stub.keep(days(env)) });
+		const doc = cleanBoard(await readJson(req));
+		const expires = await stub.keep(days(env));
+		// The page lists it in Past reviews, so the owner knows until when the board stays.
+		await env.BOARDS.put(`${id}/board.json`, JSON.stringify({ ...doc, expires }));
+		return json({ ok: true, expires });
 	}
 	const maxBytes = Number(env.BOARD_MAX_MB ?? 25) * 2 ** 20;
 	if (Number(req.headers.get("content-length") ?? 0) > maxBytes) return json({ error: "image too large" }, 413);
