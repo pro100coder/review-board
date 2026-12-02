@@ -151,6 +151,7 @@ article:not([data-draw="1"]) .draw-hint { display: none }
 .c-list { display: grid; gap: 12px }
 .comment { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 10px }
 .comment img { width: 26px; height: 26px; border-radius: 50% }
+.comment:has(> img[hidden]) { grid-template-columns: minmax(0, 1fr) }
 .c-meta { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; color: var(--muted) }
 .c-meta b { color: var(--ink); font-weight: 500 }
 .comment p { margin: 2px 0 0; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere }
@@ -394,7 +395,7 @@ async function paintReviews() {
     const nums = strokeNumbers(list).out;
     const cl = box.querySelector(".c-list");
     cl.innerHTML = list.map((c) => `<div class="comment" data-cid="${esc(c.cid)}">
-      <img alt="" src="${esc(ps[c.by]?.avatarUrl ?? "")}" ${ps[c.by] ? "" : "hidden"}>
+      <img alt="" src="${esc(ps[c.by]?.avatarUrl ?? "")}" ${ps[c.by]?.avatarUrl ? "" : "hidden"}>
       <div><div class="c-meta">${(nums[c.cid] ?? []).map((n) => `<button type="button" class="c-num" data-show="${esc(c.cid)}" style="background:${esc(inkColor(c.by, ps))}" aria-label="Show mark ${n}">${n}</button>`).join("")}<b></b><span>${when(c.at)}</span>${c.by === S.me || S.isEditor ? `<button type="button" class="link-btn" data-del="${esc(c.cid)}">Delete</button>` : ""}</div><p></p></div>
     </div>`).join("");
     const art = box.closest("article");

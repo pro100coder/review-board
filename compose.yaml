@@ -51,3 +51,9 @@ services:
     working_dir: /repo
     volumes:
       - .:/repo:ro
+  # Turns the demo recording into docs/assets/demo.gif (docs/demo/make-demo.mjs).
+  ffmpeg:
+    image: linuxserver/ffmpeg:7.1.1
+    profiles: ["tools"]
+    volumes:
+      - .:/work

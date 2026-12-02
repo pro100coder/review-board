@@ -147,7 +147,7 @@ test("a broken manifest is an error, not a crash", async () => {
 	assert.match(r.errors.join("\n"), /ui: manifest\.json is not valid JSON/);
 });
 
-test("votes, comments, marks and «Готово» made on the board come back from decisions", async () => {
+test("votes, comments, marks and Done made on the board come back from decisions", async () => {
 	const dir = path.join(root, "p5");
 	await cli("init", dir, "T", JSON.stringify({ ui: "UI", copy: "Copy" }));
 	await shots(path.join(dir, "ui"), "ui-a", [300, 100], [300, 100]);
@@ -174,6 +174,9 @@ test("votes, comments, marks and «Готово» made on the board come back fr
 	await page.locator("#done").click();
 	await page.waitForTimeout(300);
 	assert.deepEqual(errors, []);
+	// The board has no avatars: an empty <img> would show as a broken image next to each comment.
+	assert.equal(await page.locator("#copy-cta .comment img").isVisible(), false, "no broken avatar");
+	assert.ok((await page.locator("#copy-cta .comment p").boundingBox()).width > 200, "without an avatar the comment text takes the row");
 
 	// Stored by the Worker: a reload shows the same vote.
 	await page.reload();

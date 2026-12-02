@@ -5,7 +5,7 @@
 [![CI](https://github.com/pro100coder/review-board/actions/workflows/ci.yml/badge.svg)](https://github.com/pro100coder/review-board/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-![A review board: a before/after slider over a landing page hero, with Apply / Skip / Discuss under it](docs/assets/board.png)
+![A review board: a landing page hero before and after, a numbered mark with its comment, and Apply / Skip / Discuss](docs/assets/board.png)
 
 Ask a coding agent to "improve the landing page" and you get forty edits in one diff, twelve of which you never wanted. With review-board the agent stops before touching anything. You go through its proposals with a slider over real screenshots, or a word diff for copy. You can circle the spot that bothers you, leave a comment, and send it back. The agent then implements exactly the cards you approved, with your comments as constraints.
 
@@ -13,7 +13,7 @@ It is a plugin for **Claude Code** and **Codex**. It works for UI and visual des
 
 ## How it works
 
-![The agent builds a board, the user votes and marks a spot, the agent reads the decisions](docs/assets/demo.gif)
+![Going through a board: dragging the slider, a numbered mark with a comment, Apply and Discuss, then Done](docs/assets/demo.gif)
 
 1. **Propose.** The agent screenshots the current state, builds a prototype of each change in the same frame, and publishes a board. You get a link.
 2. **Decide.** Open the link on any device. For each card, choose Apply / Skip / Discuss, comment, or draw numbered marks on Before and After. Press Done.

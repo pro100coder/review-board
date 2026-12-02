@@ -1,2 +1,4 @@
 node_modules/
 .DS_Store
+# Intermediate of docs/demo/make-demo.mjs; only demo.gif is kept.
+docs/assets/demo.webm
