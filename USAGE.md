@@ -31,7 +31,7 @@ The agent restates the goal and the review aspects in one line and creates `desi
 
 **A card** shows the element, the problem and the proposal. A visual card has four modes: Before, Slider (a slider over the two screenshots), Side by side and After. A text card shows two blocks, Now and Proposed, with a word diff.
 
-**Decision.** Each card has three buttons in its header: Skip, Discuss, Apply. Click the selected one again to clear it. The bar at the bottom of the screen has the same buttons for the card you are looking at, and the A, S and D keys apply, skip or discuss it and move to the next card.
+**Decision.** Each card has three buttons in its header: Skip, Discuss, Apply. A decision scrolls on to the next card; click the selected one again to clear it. The bar at the bottom of the screen has the same buttons for the card you are looking at, and the A, S and D keys apply, skip or discuss it the same way.
 
 **Comments.** Use the comment box for details like "yes, but a darker color". Send with ⌘/Ctrl+Enter or the Comment button. The agent receives the text verbatim and follows it when implementing.
 

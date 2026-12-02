@@ -330,6 +330,29 @@ await viewer.waitForTimeout(300);
 assert.equal((await decided())["copy-cta"], "discuss", "the step bar decides on the card on screen");
 assert.equal(await barDiscuss.getAttribute("aria-pressed"), "true", "and shows that card's decision");
 
+// A decision clicked in a card's header or in the step bar moves on to the next card, like the keys;
+// clicking the chosen one again clears it and stays.
+const topIn = (id) => viewer.locator(`#${id}`).evaluate((a) => Math.round(a.getBoundingClientRect().top));
+const showGrow = async () => {
+	await viewer.locator("#ui-grow").evaluate((a) => a.scrollIntoView({ block: "start" }));
+	await viewer.waitForTimeout(300);
+};
+await showGrow();
+await viewer.locator('#ui-grow .dec button[data-v="discuss"]').click();
+await viewer.waitForTimeout(600);
+assert.equal((await decided())["ui-grow"], "discuss");
+assert.ok(atTop(await topIn("ui-same")), "a header decision scrolls to the next card");
+await showGrow();
+await viewer.locator('#ui-grow .dec button[data-v="discuss"]').click();
+await viewer.waitForTimeout(600);
+assert.equal((await decided())["ui-grow"], undefined, "clicking the chosen decision clears it");
+assert.ok(atTop(await topIn("ui-grow")), "and stays on the card");
+const barYes = await viewer.locator('.stepper [data-bv="yes"]').boundingBox();
+await viewer.mouse.click(barYes.x + barYes.width / 2, barYes.y + barYes.height / 2);
+await viewer.waitForTimeout(600);
+assert.equal((await decided())["ui-grow"], "yes");
+assert.ok(atTop(await topIn("ui-same")), "a step-bar decision scrolls to the next card");
+
 // Past reviews: the board opened with votes is listed in this browser with its progress and the
 // server's deletion date; a board the server deleted has no link; Forget drops a row.
 const gone = "https://boards.example/b/old/";

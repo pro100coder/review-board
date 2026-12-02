@@ -800,6 +800,14 @@ function showError(box, e) {
 }
 
 // Pressing the current decision again clears it.
+// A decision moves on to the next card, wherever it was made; clearing one stays put. The next card is
+// taken before deciding: under the Open filter the decided card leaves the list.
+async function decideAndGo(id, v) {
+  const list = cards(), next = list[list.findIndex((a) => a.id === id) + 1]?.id;
+  await decide(id, v);
+  const el = next && dec(id) && document.getElementById(next);
+  if (el) el.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+}
 async function decide(id, v) {
   if (!S.db || !S.canWrite) return;
   const box = document.querySelector(`.review[data-id="${CSS.escape(id)}"]`);
@@ -831,7 +839,7 @@ main.addEventListener("click", async (e) => {
   }
   // The decision sits in the file header, outside the review box.
   const b = e.target.closest(".dec button");
-  if (b && S.db) { await decide(art.id, b.dataset.v); return; }
+  if (b && S.db) { await decideAndGo(art.id, b.dataset.v); return; }
   const box = e.target.closest(".review"); if (!box || !S.db) return;
   const del = e.target.closest("[data-del]");
   if (del) {
@@ -916,7 +924,7 @@ document.querySelector(".stepper").addEventListener("click", (e) => {
   if (b) { step(+b.dataset.step); return; }
   const v = e.target.closest("[data-bv]");
   const cur = focusCard();
-  if (v && cur) decide(cur.id, v.dataset.bv);
+  if (v && cur) decideAndGo(cur.id, v.dataset.bv);
 });
 
 // Keys: J/K step, A/S/D decide on the current card and move on. Russian layout too.
@@ -936,10 +944,7 @@ document.addEventListener("keydown", async (e) => {
   if (key in STEP_KEYS) step(STEP_KEYS[key]);
   const v = DEC_KEYS[key], cur = focusCard();
   if (v && cur && S.db && S.canWrite) {
-    const id = cur.id;
-    await decide(id, v);
-    // A decision made from the keyboard moves on; clearing one stays put.
-    if (dec(id) && document.getElementById(id) === cur) step(1);
+    await decideAndGo(cur.id, v);
   }
 });
 
