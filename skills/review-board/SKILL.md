@@ -26,7 +26,7 @@ Item schema: `reference/items.md`. Subagent briefs: `reference/brief.md`.
 **Screenshots.** Use the project's own Playwright when it has one; otherwise the plugin's container, with the project mounted at `/work`:
 
 ```sh
-REVIEW_ROOT=<project dir> docker compose -f <plugin dir>/compose.yaml run --rm board node server/shot.mjs <url> /work/<review dir>/<group>/before/<id>.png [w] [h] [selector|full|viewport] [scrollY]
+REVIEW_ROOT=<project dir> docker compose -f <plugin dir>/compose.yaml run --rm board node server/shot.mjs <url> /work/<review dir>/<group>/before/<id>.png [w] [h] [selector|full|viewport] [scrollY] [focus]
 ```
 
 Pages served on the host are reachable from it as `http://host.docker.internal:<port>`. `init` also copies `shot.mjs` and `dpr2-preload.mjs` into the review dir.
@@ -42,7 +42,7 @@ Done when: target, aspects, review dir and item groups (by page area, document o
 ## 2. Propose
 
 Per item, a **before** and an **after** of the same kind (`reference/items.md`):
-- **image**: screenshot of the current element, then a standalone prototype of the proposal shot in the **same frame**: same viewport, same clip box, the element at the same coordinates, `deviceScaleFactor` 2. Unchanged pixels then coincide under the slider, and only the change moves. Prototype keeps the real content; colours come from the live page's computed styles when docs disagree with the page. Capture scripts that hard-code 1x run at 2x with `--preload dpr2-preload.mjs`.
+- **image**: screenshot of the current element, then a standalone prototype of the proposal shot in the **same frame**: same viewport, same clip box, the element at the same coordinates, `deviceScaleFactor` 2. Unchanged pixels then coincide under the slider, and only the change moves. Prototype keeps the real content; colours come from the live page's computed styles when docs disagree with the page. Capture scripts that hard-code 1x run at 2x with `--preload dpr2-preload.mjs`. When a prototype or page carries more than this item's change (several items share one prototype), pass the item's own elements as `focus` (a CSS selector) on both shots: everything else is blurred, so each card shows one difference.
 - **text**: current text and proposed text, verbatim.
 
 More than one group or more than ~5 items → one subagent per group in parallel, briefed from `reference/brief.md` (Propose). Each writes only `<review dir>/<group>/`.
