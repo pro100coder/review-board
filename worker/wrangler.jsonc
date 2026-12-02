@@ -1,0 +1,16 @@
+// review-board Worker: boards pushed from any project, votes in one Durable Object per board.
+// Deploy and setup: ../README.md («Cloudflare»).
+{
+	"$schema": "../node_modules/wrangler/config-schema.json",
+	"name": "review-board",
+	"main": "index.mjs",
+	"compatibility_date": "2026-11-01",
+	"r2_buckets": [{ "binding": "BOARDS", "bucket_name": "review-board" }],
+	"durable_objects": { "bindings": [{ "name": "BOARD", "class_name": "Board" }] },
+	"vars": { "RETENTION_DAYS": "90" },
+	// Served only on the custom domain, not on workers.dev.
+	"workers_dev": false,
+	"routes": [{ "pattern": "review-board.pro100coder.dev", "custom_domain": true }],
+	"migrations":[{ "tag": "v1", "new_sqlite_classes": ["Board"] }],
+	"observability": { "enabled": true }
+}

@@ -1,0 +1,14 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "review-board",
+  "description": "Approval-gated review boards published to a Cloudflare Worker.",
+  "owner": { "name": "review-board" },
+  "plugins": [
+    {
+      "name": "review-board",
+      "description": "Approval-gated review board: before/after cards, votes and comments on a web page.",
+      "source": "./",
+      "category": "productivity"
+    }
+  ]
+}

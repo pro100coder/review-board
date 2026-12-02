@@ -1,0 +1,14 @@
+#!/bin/sh
+# review-board: boards are published to the Cloudflare Worker (worker/), nothing runs locally between commands.
+#   review-board init <review_dir> <title> '<groups json>'
+#   review-board build <review_dir>       renders, uploads, prints the board url
+#   review-board decisions <review_dir>   reads the owner's votes back from the Worker
+# REVIEW_BOARD_URL and REVIEW_BOARD_TOKEN come from the environment or ~/.config/review-board/env.
+set -eu
+env_file="${REVIEW_BOARD_ENV:-$HOME/.config/review-board/env}"
+# shellcheck disable=SC1090
+[ -f "$env_file" ] && . "$env_file"
+export REVIEW_BOARD_URL="${REVIEW_BOARD_URL:-}" REVIEW_BOARD_TOKEN="${REVIEW_BOARD_TOKEN:-}"
+cd "$(dirname "$0")/.."
+export RB_USER="$(id -u):$(id -g)" REVIEW_BOARD_ROOT="${REVIEW_BOARD_ROOT:-$HOME/Projects}"
+exec docker compose --progress quiet run --rm -T cli node server/cli.mjs "$@"

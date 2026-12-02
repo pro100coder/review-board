@@ -1,0 +1,725 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{TITLE}}</title>
+<style>
+/* Layout: sticky index on the left, one column of proposals on the right. */
+:root {
+  --paper: #f6f6f4; --surface: #ffffff; --ink: #181818; --muted: #5f6068;
+  --line: rgb(24 24 24 / 10%); --blue: #355cf5; --blue-soft: #e6ecff;
+  --accent: #e8430f; --stage: #e9eaee; --ok: #1d7a49; --ok-soft: #e3f4ea;
+  --del: #fde8e4; --add: #e3f4ea;
+  --sev-high: #c8350b; --sev-med: #9a6400; --sev-low: #4b5563;
+  --sans: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --paper: #121316; --surface: #1b1c21; --ink: #ececef; --muted: #a2a4ad;
+  --line: rgb(255 255 255 / 10%); --blue: #7d98ff; --blue-soft: #222a48;
+  --accent: #ff7a4a; --stage: #0c0d10; --ok: #5fd39a; --ok-soft: #173326;
+  --del: #3a1e1a; --add: #173326;
+  --sev-high: #ff8a5e; --sev-med: #e7b453; --sev-low: #a2a4ad; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --paper: #121316; --surface: #1b1c21; --ink: #ececef; --muted: #a2a4ad;
+  --line: rgb(255 255 255 / 10%); --blue: #7d98ff; --blue-soft: #222a48;
+  --accent: #ff7a4a; --stage: #0c0d10; --ok: #5fd39a; --ok-soft: #173326;
+  --del: #3a1e1a; --add: #173326;
+  --sev-high: #ff8a5e; --sev-med: #e7b453; --sev-low: #a2a4ad; color-scheme: dark }
+
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body { background: var(--paper); color: var(--ink); font: 400 15px/1.55 var(--sans);
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.shell { max-width: 1480px; margin: 0 auto; display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 48px; padding-block: 40px 96px }
+header.top { grid-column: 1 / -1; display: grid; gap: 10px; max-width: 760px }
+h1 { font-size: clamp(30px, 3.4vw, 44px); font-weight: 500; letter-spacing: -0.03em; line-height: 1.08; margin: 0; text-wrap: balance }
+.lead { color: var(--muted); margin: 0; max-width: 64ch }
+.stats { display: flex; flex-wrap: wrap; gap: 8px 22px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums }
+.stats b { color: var(--ink); font-weight: 500 }
+.done-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 14px 0 0; color: var(--muted); font-size: 13px }
+.done-row[hidden] { display: none }
+.sync { margin: 0; font-size: 13px; color: var(--sev-med) }
+
+nav.index { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 20px); align-self: start; max-height: calc(100vh - 40px); overflow: auto; display: grid; gap: 18px; padding-right: 4px }
+.filters { display: flex; flex-wrap: wrap; gap: 6px }
+.chip { border: 1px solid var(--line); background: var(--surface); color: var(--ink); border-radius: 999px; padding: 5px 11px; font: 500 12px/1 var(--sans); cursor: pointer }
+.chip[aria-pressed="true"] { background: var(--ink); color: var(--paper); border-color: var(--ink) }
+button:focus-visible, nav a:focus-visible, textarea:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px }
+.groups { display: grid; gap: 20px }
+.group-title { font-size: 11px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin: 0 0 6px }
+nav ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px }
+nav a { display: flex; justify-content: space-between; gap: 10px; padding: 6px 8px; border-radius: 6px; color: var(--ink); text-decoration: none; font-size: 13.5px }
+nav a:hover { background: var(--surface) }
+nav a.active { background: var(--blue-soft); color: var(--blue) }
+nav a small { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap }
+
+main { display: grid; gap: 72px; min-width: 0 }
+section.page { display: grid; gap: 28px; scroll-margin-top: 24px }
+.page-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 14px; border-bottom: 1px solid var(--line); padding-bottom: 12px }
+.page-head h2 { margin: 0; font-size: 26px; font-weight: 500; letter-spacing: -0.02em }
+.page-head code { font: 13px var(--mono); color: var(--muted) }
+
+article.item { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; scroll-margin-top: 24px }
+article.item[data-dec="yes"] { border-color: var(--ok) }
+.item-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px 24px; padding: 20px 22px 16px }
+.item-head h3 { margin: 0; font-size: 19px; font-weight: 500; letter-spacing: -0.01em }
+.meta { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--muted) }
+.sev { font-weight: 500; font-size: 11px; letter-spacing: 0.05em; text-transform: uppercase; padding: 3px 8px; border-radius: 4px; border: 1px solid currentColor }
+.sev.high { color: var(--sev-high) } .sev.medium { color: var(--sev-med) } .sev.low { color: var(--sev-low) }
+.notes { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 20px }
+.notes p { margin: 0; font-size: 14px; max-width: 62ch }
+.label { display: block; font-size: 11px; font-weight: 500; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px }
+.notes p.after .label { color: var(--blue) }
+
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; padding: 2px; background: var(--paper); align-self: start }
+.seg button { border: 0; background: transparent; color: var(--muted); font: 500 12.5px/1 var(--sans); padding: 7px 12px; border-radius: 6px; cursor: pointer }
+.seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgb(0 0 0 / 12%) }
+
+.stage { position: relative; background: var(--stage); padding: 20px; display: grid; justify-items: center }
+.compare { position: relative; width: 100%; user-select: none; touch-action: pan-y; border-radius: 6px; overflow: hidden; background: var(--stage); box-shadow: 0 1px 0 var(--line), 0 10px 30px rgb(10 20 50 / 10%) }
+.compare img { position: absolute; top: 0; left: 0; width: 100%; height: auto; display: block; pointer-events: none }
+.compare .after { clip-path: inset(0 0 0 var(--pos, 50%)) }
+.compare[data-mode="before"] .after { clip-path: inset(0 0 0 100%) }
+.compare[data-mode="after"] .after { clip-path: inset(0 0 0 0) }
+.compare .handle { position: absolute; top: 0; bottom: 0; left: var(--pos, 50%); width: 2px; margin-left: -1px; background: var(--blue); pointer-events: none }
+.compare .handle::after { content: ""; position: absolute; top: 50%; left: 50%; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; background: var(--blue);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 25%);
+  background-image: linear-gradient(90deg, transparent 11px, #fff 11px 13px, transparent 13px 21px, #fff 21px 23px, transparent 23px) }
+.compare[data-mode="before"] .handle, .compare[data-mode="after"] .handle, .compare[data-mode="before"] .tag, .compare[data-mode="after"] .tag { display: none }
+.compare .tag { position: absolute; top: 10px; font: 500 11px/1 var(--sans); letter-spacing: 0.05em; text-transform: uppercase; padding: 5px 8px; border-radius: 4px; background: rgb(20 20 24 / 72%); color: #fff; pointer-events: none }
+.compare .tag.l { left: 10px } .compare .tag.r { right: 10px; background: var(--blue) }
+.stage[data-mode="side"] .compare, .stage:not([data-mode="side"]) .sbs { display: none }
+.sbs { display: grid; gap: 16px; justify-content: center; align-items: start; width: 100% }
+.sbs figure { margin: 0; display: grid; gap: 8px; justify-items: center; align-content: start; min-width: 0 }
+.sbs figcaption { font: 500 11px/1 var(--sans); letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted) }
+.sbs figure:last-child figcaption { color: var(--blue) }
+.sbs .shot { position: relative; width: 100% }
+.sbs img { display: block; width: 100%; height: auto; border-radius: 6px; box-shadow: 0 1px 0 var(--line), 0 10px 30px rgb(10 20 50 / 10%) }
+
+/* Marks: strokes in an SVG stretched over the shot (0–1 coordinates), numbered pins in HTML on top. */
+.ink { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none }
+article[data-draw="1"] .ink { pointer-events: auto; cursor: crosshair; touch-action: none }
+article[data-draw="1"] .shot img { outline: 2px dashed var(--blue); outline-offset: 3px }
+.ink path { fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; opacity: .85 }
+.ink path.pending { stroke-dasharray: 6 5 }
+.ink path.hot { stroke-width: 5; opacity: 1 }
+.pins { position: absolute; inset: 0; pointer-events: none }
+.pin { position: absolute; transform: translate(-50%, -50%); min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; display: grid; place-items: center; font: 600 12px/1 var(--sans); color: #fff; box-shadow: 0 0 0 2px var(--surface), 0 2px 6px rgb(0 0 0 / 30%); pointer-events: auto }
+.pin.pending { outline: 2px dashed var(--surface) }
+.pin.hot { transform: translate(-50%, -50%) scale(1.25) }
+.draw-hint { margin: 12px 0 0; font-size: 13px; color: var(--muted); text-align: center }
+article:not([data-draw="1"]) .draw-hint { display: none }
+.tools { display: flex; flex-wrap: wrap; gap: 8px; align-self: start; justify-content: flex-end }
+.draw-btn { border: 1px solid var(--line); background: var(--paper); color: var(--ink); font: 500 12.5px/1 var(--sans); padding: 9px 12px; border-radius: 8px; cursor: pointer }
+.draw-btn[aria-pressed="true"] { background: var(--blue); border-color: var(--blue); color: #fff }
+.mark-form { position: absolute; z-index: 5; display: grid; gap: 8px; padding: 12px; border-radius: 10px; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 12px 32px rgb(10 20 50 / 22%) }
+.mark-form label { font: 500 13px/1.35 var(--sans); color: var(--ink) }
+.mark-form textarea { resize: vertical; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; font: 14px/1.45 var(--sans); background: var(--paper); color: var(--ink) }
+.mark-form textarea::placeholder { color: var(--muted) }
+.mark-actions { display: flex; gap: 12px; align-items: center }
+.c-num { display: inline-grid; place-items: center; min-width: 18px; height: 18px; padding: 0 5px; border: 0; border-radius: 9px; color: #fff; font: 600 11px/1 var(--sans); cursor: pointer }
+.comment.hot { background: var(--blue-soft); border-radius: 8px; box-shadow: 0 0 0 6px var(--blue-soft) }
+.compare input[type="range"] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize }
+.compare[data-mode="before"] input, .compare[data-mode="after"] input { pointer-events: none }
+.compare:has(input:focus-visible) { outline: 2px solid var(--blue); outline-offset: 3px }
+
+.textcmp { display: grid; grid-template-columns: 1fr 1fr; gap: 1px; background: var(--line); border-block: 1px solid var(--line) }
+.textcmp > div { background: var(--surface); padding: 16px 22px; min-width: 0 }
+.textcmp .t { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 15px; line-height: 1.6 }
+.textcmp del { background: var(--del); text-decoration: line-through; text-decoration-color: var(--sev-high) }
+.textcmp ins { background: var(--add); text-decoration: none }
+.textcmp .after-col .label { color: var(--blue) }
+
+.foot { padding: 10px 22px 0; font: 12px var(--mono); color: var(--muted); overflow-wrap: anywhere }
+.empty { color: var(--muted) }
+
+/* Review: decision + comments, shared through the artifact db. */
+.review { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 20px 32px; padding: 18px 22px 22px }
+.decide { display: grid; gap: 8px; align-content: start }
+.dec { display: inline-flex; flex-wrap: wrap; gap: 6px }
+.dec button { border: 1px solid var(--line); background: var(--paper); color: var(--ink); font: 500 13px/1 var(--sans); padding: 9px 14px; border-radius: 8px; cursor: pointer }
+.dec button:disabled { cursor: default; opacity: .55 }
+.dec button[aria-pressed="true"][data-v="yes"] { background: var(--ok-soft); border-color: var(--ok); color: var(--ok) }
+.dec button[aria-pressed="true"][data-v="no"] { background: var(--paper); border-color: var(--sev-high); color: var(--sev-high) }
+.dec button[aria-pressed="true"][data-v="discuss"] { background: var(--paper); border-color: var(--sev-med); color: var(--sev-med) }
+.who { font-size: 12px; color: var(--muted); min-height: 1.4em }
+.comments { display: grid; gap: 12px; align-content: start; min-width: 0 }
+.c-list { display: grid; gap: 12px }
+.comment { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 10px }
+.comment img { width: 26px; height: 26px; border-radius: 50% }
+.c-meta { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 12px; color: var(--muted) }
+.c-meta b { color: var(--ink); font-weight: 500 }
+.comment p { margin: 2px 0 0; font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere }
+.link-btn { border: 0; background: none; padding: 0; color: var(--muted); font: 12px var(--sans); text-decoration: underline; cursor: pointer }
+.link-btn.armed { color: var(--sev-high) }
+.c-form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: end }
+.c-form textarea { min-height: 42px; resize: vertical; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font: 14px/1.45 var(--sans); background: var(--paper); color: var(--ink) }
+.c-form textarea::placeholder { color: var(--muted) }
+.btn { border: 0; background: var(--blue); color: #fff; font: 500 13px/1 var(--sans); padding: 12px 16px; border-radius: 8px; cursor: pointer; white-space: nowrap }
+.btn:disabled { opacity: .55; cursor: default }
+.err { margin: 0; font-size: 12px; color: var(--sev-high) }
+.off { margin: 0; font-size: 13px; color: var(--muted) }
+
+/* Stepper: fixed to the corner, clear of the phone's system bars. */
+.stepper { position: fixed; z-index: 20; right: max(16px, calc(env(safe-area-inset-right, 0px) + 16px)); bottom: calc(env(safe-area-inset-bottom, 0px) + 16px); display: flex; align-items: center; gap: 4px; padding: 4px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 10px 30px rgb(10 20 50 / 18%) }
+.stepper button { border: 0; background: transparent; color: var(--ink); font: 500 13px/1 var(--sans); padding: 10px 14px; border-radius: 999px; cursor: pointer }
+.stepper button:hover { background: var(--blue-soft); color: var(--blue) }
+.stepper span { min-width: 52px; text-align: center; font: 500 12px/1 var(--sans); color: var(--muted); font-variant-numeric: tabular-nums }
+
+@media (max-width: 900px) {
+  .shell { grid-template-columns: minmax(0, 1fr); gap: 28px; padding-block: 24px 64px }
+  nav.index { position: static; max-height: none }
+  nav .groups { display: none }
+  .notes, .review, .textcmp { grid-template-columns: minmax(0, 1fr) }
+  .item-head { grid-template-columns: minmax(0, 1fr) }
+  .stage { padding: 10px }
+}
+@media (prefers-reduced-motion: no-preference) { nav a, .chip, .seg button, .dec button { transition: background .15s, color .15s, border-color .15s } }
+</style>
+</head>
+<body>
+<div class="shell">
+  <header class="top">
+    <h1 id="title"></h1>
+    <p class="lead" id="lead"></p>
+    <div class="stats" id="stats"></div>
+    <p class="sync" id="sync" hidden></p>
+    <p class="done-row" id="done-row" hidden><button class="btn" id="done" type="button" aria-pressed="false">Готово</button> <span id="done-note">Нажмите, когда разберёте все карточки.</span></p>
+  </header>
+  <nav class="index" aria-label="Разделы">
+    <div class="filters" role="group" aria-label="Фильтр">
+      <button class="chip" data-f="all" aria-pressed="true">Все</button>
+      <button class="chip" data-f="open" aria-pressed="false">Без решения</button>
+      <button class="chip" data-f="yes" aria-pressed="false">Вносим</button>
+      <button class="chip" data-f="discuss" aria-pressed="false">Обсудить</button>
+      <button class="chip" data-f="high" aria-pressed="false">Высокий</button>
+    </div>
+    <div class="groups" id="nav"></div>
+  </nav>
+  <main id="main"></main>
+</div>
+<nav class="stepper" aria-label="Переход по правкам">
+  <button type="button" data-step="-1" aria-label="Предыдущая правка (K)">↑ Предыдущая</button>
+  <span id="pos" aria-live="polite"></span>
+  <button type="button" data-step="1" aria-label="Следующая правка (J)">Следующая ↓</button>
+</nav>
+
+<script>
+const BOARD = /*BOARD*/{};
+const DATA = BOARD.items ?? [];
+const GROUPS = BOARD.groups ?? {};
+const SEV = { high: "Высокий", medium: "Средний", low: "Низкий" };
+const DEC = { yes: "Вносим", no: "Не вносим", discuss: "Обсудить" };
+const VIEW = { desktop: "Десктоп, 1440px", mobile: "Мобильный, 390px" };
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const slug = (s) => "p-" + String(s).replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "");
+const when = (t) => new Date(t).toLocaleString("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+document.getElementById("title").textContent = BOARD.title ?? "";
+document.getElementById("lead").textContent = BOARD.lead ?? "";
+if (!DATA.some((it) => it.severity === "high")) document.querySelector('.chip[data-f="high"]').hidden = true;
+
+// db: null until the viewer answers; stays null when this view has no shared store.
+const S = { db: null, user: null, me: null, myColor: "", canWrite: true, isEditor: false, decisions: {}, comments: {}, ready: false, draft: null, ps: {}, drawing: new Set() };
+let filter = "all";
+const dec = (id) => S.decisions[id]?.status;
+
+function matches(it) {
+  if (filter === "all") return true;
+  if (filter === "open") return !dec(it.id);
+  if (filter in DEC) return dec(it.id) === filter;
+  return it.severity === filter;
+}
+
+// Items group into sections by `page` (a page, document, screen or topic); `route` is shown beside it.
+function sections(items) {
+  const map = new Map();
+  for (const it of items) {
+    const name = it.page ?? GROUPS[it.group] ?? it.group;
+    const key = it.group + "|" + name;
+    if (!map.has(key)) map.set(key, { group: it.group, page: name, route: it.route ?? "", items: [] });
+    map.get(key).items.push(it);
+  }
+  return [...map.values()];
+}
+
+function stats() {
+  const n = { yes: 0, no: 0, discuss: 0 };
+  for (const it of DATA) if (dec(it.id)) n[dec(it.id)]++;
+  const open = DATA.length - n.yes - n.no - n.discuss;
+  const comments = Object.values(S.comments).reduce((a, l) => a + l.length, 0);
+  document.getElementById("stats").innerHTML =
+    `<span><b>${DATA.length}</b> предложений в <b>${sections(DATA).length}</b> разделах</span>` +
+    (S.db ? `<span><b>${n.yes}</b> вносим</span><span><b>${n.no}</b> не вносим</span><span><b>${n.discuss}</b> обсудить</span><span><b>${open}</b> без решения</span><span><b>${comments}</b> комментариев</span>` : "");
+}
+
+function render() {
+  const list = sections(DATA.filter(matches));
+  document.getElementById("nav").innerHTML = Object.entries(GROUPS).map(([g, title]) => {
+    const ps = list.filter((p) => p.group === g);
+    if (!ps.length) return "";
+    return `<div><p class="group-title">${esc(title)}</p><ul>${ps.map((p) =>
+      `<li><a href="#${slug(p.group + "-" + p.page)}">${esc(p.page)}<small>${p.items.length}</small></a></li>`).join("")}</ul></div>`;
+  }).join("");
+
+  document.getElementById("main").innerHTML = list.length ? list.map((p) => `
+    <section class="page" id="${slug(p.group + "-" + p.page)}">
+      <div class="page-head"><h2>${esc(p.page)}</h2>${p.route ? `<code>${esc(p.route)}</code>` : ""}</div>
+      ${p.items.map(card).join("")}
+    </section>`).join("") : `<p class="empty">Под этот фильтр ничего не попало.</p>`;
+
+  document.querySelectorAll(".compare").forEach(wire);
+  observe();
+  stats();
+  paintReviews();
+}
+
+// Shots that differ in height cannot line up under a slider: everything below the change
+// shifts. Those open side by side; the slider stays one click away.
+const startMode = (it) => (S.drawing.has(it.id) ? "side" : Math.abs(it.bh - it.ah) > 2 * (it.scale ?? 1) ? "side" : "split");
+
+function imageBlock(it) {
+  const s = it.scale ?? 1;
+  const h = Math.max(it.bh, it.ah), w = Math.max(it.bw, it.aw);
+  // Shown at the CSS size they were shot at, so a 2x shot stays sharp on a 2x screen.
+  const cssW = Math.round(w / s);
+  return `<div class="stage" data-mode="${startMode(it)}">
+      <div class="compare" data-mode="split" style="max-width:${cssW}px;aspect-ratio:${w}/${h}">
+        <img src="${esc(it.before)}" alt="До: ${esc(it.element)}" loading="lazy" style="width:${(it.bw / w) * 100}%">
+        <img class="after" src="${esc(it.after)}" alt="После: ${esc(it.element)}" loading="lazy" style="width:${(it.aw / w) * 100}%">
+        <span class="handle"></span><span class="tag l">До</span><span class="tag r">После</span>
+        <input type="range" min="0" max="100" value="50" aria-label="Граница до и после: ${esc(it.element)}">
+      </div>
+      <div class="sbs" style="max-width:${2 * cssW + 16}px;grid-template-columns:repeat(auto-fit,minmax(min(100%,${Math.min(cssW, 320)}px),1fr))">
+        ${[["before", "До", it.before, it.bw], ["after", "После", it.after, it.aw]].map(([side, label, src, pw]) =>
+          `<figure><figcaption>${label}</figcaption><div class="shot" data-side="${side}" style="max-width:${Math.round(pw / s)}px">
+            <img src="${esc(src)}" alt="" loading="lazy">
+            <svg class="ink" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"></svg><div class="pins"></div>
+          </div></figure>`).join("")}
+      </div>
+      <p class="draw-hint">Обведите место или кликните точку на «До» или «После». У каждой пометки свой номер и свой комментарий. Esc выключает рисование.</p>
+      <form class="mark-form" hidden>
+        <label for="m-${esc(it.id)}"></label>
+        <textarea id="m-${esc(it.id)}" maxlength="2000" rows="2" required placeholder="Комментарий обязателен"></textarea>
+        <div class="mark-actions"><button class="btn" type="submit" disabled>Сохранить</button><button type="button" class="link-btn" data-cancel>Отменить</button></div>
+      </form>
+    </div>`;
+}
+
+// Word-level diff (LCS) so a copy change shows exactly which words go and which come.
+function diffWords(a, b) {
+  const A = a.split(/(\s+)/), B = b.split(/(\s+)/);
+  if (A.length * B.length > 250000) return [esc(a), esc(b)];
+  const L = Array.from({ length: A.length + 1 }, () => new Uint16Array(B.length + 1));
+  for (let i = A.length - 1; i >= 0; i--) for (let j = B.length - 1; j >= 0; j--)
+    L[i][j] = A[i] === B[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  let i = 0, j = 0, left = "", right = "";
+  while (i < A.length && j < B.length) {
+    if (A[i] === B[j]) { left += esc(A[i]); right += esc(B[j]); i++; j++; }
+    else if (L[i + 1][j] >= L[i][j + 1]) left += A[i].trim() ? `<del>${esc(A[i++])}</del>` : esc(A[i++]);
+    else right += B[j].trim() ? `<ins>${esc(B[j++])}</ins>` : esc(B[j++]);
+  }
+  while (i < A.length) left += A[i].trim() ? `<del>${esc(A[i++])}</del>` : esc(A[i++]);
+  while (j < B.length) right += B[j].trim() ? `<ins>${esc(B[j++])}</ins>` : esc(B[j++]);
+  return [left, right];
+}
+
+function textBlock(it) {
+  const [l, r] = diffWords(it.before, it.after);
+  return `<div class="textcmp">
+      <div><span class="label">Сейчас</span><p class="t">${l}</p></div>
+      <div class="after-col"><span class="label">Предлагаем</span><p class="t">${r}</p></div>
+    </div>`;
+}
+
+function card(it) {
+  const image = it.kind === "image";
+  const meta = [it.severity ? `<span class="sev ${esc(it.severity)}">${SEV[it.severity] ?? esc(it.severity)}</span>` : "",
+    it.viewport ? `<span>${VIEW[it.viewport] ?? esc(it.viewport)}</span>` : ""].join("");
+  return `<article class="item" id="${esc(it.id)}"${S.drawing.has(it.id) ? ' data-draw="1"' : ""}>
+    <div class="item-head">
+      <div style="display:grid;gap:6px"><h3>${esc(it.element)}</h3>${meta ? `<div class="meta">${meta}</div>` : ""}</div>
+      ${image ? `<div class="tools"><div class="seg" role="group" aria-label="Режим сравнения">${[["before", "До"], ["split", "Сравнить"], ["side", "Рядом"], ["after", "После"]].map(([m, l]) =>
+        `<button data-m="${m}" aria-pressed="${m === startMode(it)}">${l}</button>`).join("")}</div>
+        <button type="button" class="draw-btn" aria-pressed="${S.drawing.has(it.id)}" hidden>Пометить</button></div>` : "<span></span>"}
+      <div class="notes"><p><span class="label">Проблема</span>${esc(it.problem)}</p><p class="after"><span class="label">Что меняем</span>${esc(it.change)}</p></div>
+    </div>
+    ${image ? imageBlock(it) : textBlock(it)}
+    ${it.proto ? `<div class="foot">${esc(it.proto)}</div>` : ""}
+    <div class="review" data-id="${esc(it.id)}">
+      <div class="decide"><span class="label">Вносим правку?</span><div class="dec-slot"></div><div class="who"></div></div>
+      <div class="comments"><span class="label">Комментарии к правке</span><div class="c-list"></div>
+        <form class="c-form" data-id="${esc(it.id)}">
+          <textarea id="c-${esc(it.id)}" maxlength="2000" rows="1" aria-label="Комментарий к правке: ${esc(it.element)}" placeholder="Что поправить в предложении или при внедрении"></textarea>
+          <button class="btn" type="submit">Добавить</button>
+        </form>
+        <p class="err" hidden></p>
+      </div>
+    </div>
+  </article>`;
+}
+
+// Fills only the decision and comment slots, so sliders and unsent drafts survive live updates.
+async function paintReviews() {
+  const ids = new Set();
+  for (const d of Object.values(S.decisions)) if (d.by) ids.add(d.by);
+  for (const l of Object.values(S.comments)) for (const c of l) if (c.by) ids.add(c.by);
+  const ps = S.user && ids.size ? await S.user.profiles([...ids]) : {};
+  S.ps = ps;
+  const name = (id) => (id === S.me ? "Вы" : ps[id]?.name || "Участник");
+
+  for (const box of document.querySelectorAll(".review")) {
+    const id = box.dataset.id;
+    const d = S.decisions[id];
+    box.closest("article").dataset.dec = d?.status ?? "";
+    const form = box.querySelector(".c-form");
+    if (!S.db) {
+      box.querySelector(".dec-slot").innerHTML = `<p class="off">${S.ready ? "Отметки и комментарии работают на доске по ссылке от агента, а не в локальном файле." : "Загружаем отметки…"}</p>`;
+      box.querySelector(".who").textContent = "";
+      box.querySelector(".c-list").innerHTML = "";
+      form.hidden = true;
+      continue;
+    }
+    form.hidden = !S.canWrite;
+    box.querySelector(".dec-slot").innerHTML = `<div class="dec" role="group" aria-label="Решение по правке">${Object.entries(DEC).map(([v, l]) =>
+      `<button type="button" data-v="${v}" aria-pressed="${d?.status === v}" ${S.canWrite ? "" : "disabled"}>${l}</button>`).join("")}</div>`;
+    box.querySelector(".who").textContent = d ? `${name(d.by)}, ${when(d.at)}` : S.canWrite ? "Повторный клик снимает отметку" : "Только просмотр";
+
+    const list = S.comments[id] ?? [];
+    const nums = strokeNumbers(list).out;
+    const cl = box.querySelector(".c-list");
+    cl.innerHTML = list.map((c) => `<div class="comment" data-cid="${esc(c.cid)}">
+      <img alt="" src="${esc(ps[c.by]?.avatarUrl ?? "")}" ${ps[c.by] ? "" : "hidden"}>
+      <div><div class="c-meta">${(nums[c.cid] ?? []).map((n) => `<button type="button" class="c-num" data-show="${esc(c.cid)}" style="background:${esc(inkColor(c.by, ps))}" aria-label="Показать пометку ${n}">${n}</button>`).join("")}<b></b><span>${when(c.at)}</span>${c.by === S.me || S.isEditor ? `<button type="button" class="link-btn" data-del="${esc(c.cid)}">Удалить</button>` : ""}</div><p></p></div>
+    </div>`).join("");
+    const art = box.closest("article");
+    art.querySelector(".draw-btn")?.toggleAttribute("hidden", !S.canWrite);
+    paintMarks(art, list, ps);
+    paintDraft(art);
+    cl.querySelectorAll(".comment").forEach((el, i) => {
+      el.querySelector("b").textContent = name(list[i].by);
+      el.querySelector("p").textContent = list[i].text;
+    });
+  }
+}
+
+// Marks: strokes or single points on the "before" or "after" shot, stored inside the comment
+// that explains them ({marks: [{side, pts}]} with pts in 0–1 image coordinates), so deleting the
+// comment removes its drawing. Each stroke has its own number, counted per item in time order;
+// a new stroke opens a form at once and is saved only with its comment. Older boards saved a
+// single `mark` or several strokes in one comment; both still render. Drawn on "side by side".
+const strokesOf = (c) => c.marks ?? (c.mark ? [c.mark] : []);
+const strokeNumbers = (list) => {
+  const out = {}; let n = 0;
+  for (const c of list) for (const _ of strokesOf(c)) (out[c.cid] ??= []).push(++n);
+  return { out, total: n };
+};
+const inkColor = (by, ps) => (by === S.me && S.myColor) || ps[by]?.color || "var(--accent)";
+const pathD = (pts) => pts.map((p, i) => `${i ? "L" : "M"}${p[0]} ${p[1]}`).join(" ");
+
+function paintMarks(art, list, ps) {
+  if (!art.querySelector(".shot")) return;
+  const { out: nums, total } = strokeNumbers(list);
+  const marks = list.flatMap((c) => strokesOf(c).map((m, i) => ({ ...m, cid: c.cid, n: nums[c.cid][i], color: inkColor(c.by, ps) })));
+  const draft = S.draft?.id === art.id ? S.draft : null;
+  if (draft) marks.push({ ...draft, cid: "", n: total + 1, color: S.myColor || "var(--accent)", pending: true });
+  for (const shot of art.querySelectorAll(".shot")) {
+    const mine = marks.filter((m) => m.side === shot.dataset.side);
+    shot.querySelector(".ink").innerHTML = mine.filter((m) => m.pts.length > 1).map((m) =>
+      `<path d="${pathD(m.pts)}" data-cid="${esc(m.cid)}" class="${m.pending ? "pending" : ""}" style="stroke:${esc(m.color)}"></path>`).join("");
+    shot.querySelector(".pins").innerHTML = mine.map((m) =>
+      `<span class="pin${m.pending ? " pending" : ""}" data-cid="${esc(m.cid)}" style="left:${m.pts[0][0] * 100}%;top:${m.pts[0][1] * 100}%;background:${esc(m.color)}">${m.n}</span>`).join("");
+  }
+}
+
+// The form for the stroke just drawn: under its pin, kept inside the stage.
+function paintDraft(art) {
+  const form = art.querySelector(".mark-form");
+  if (!form) return;
+  const draft = S.draft?.id === art.id ? S.draft : null;
+  form.hidden = !draft;
+  if (!draft) return;
+  const { total } = strokeNumbers(S.comments[art.id] ?? []);
+  form.querySelector("label").textContent = `Пометка ${total + 1} на «${draft.side === "before" ? "До" : "После"}»: что здесь не так?`;
+  const stage = art.querySelector(".stage").getBoundingClientRect();
+  const pin = art.querySelector(".pin.pending")?.getBoundingClientRect() ?? stage;
+  const w = Math.min(320, stage.width - 16);
+  form.style.width = `${w}px`;
+  form.style.left = `${Math.max(8, Math.min(pin.left + pin.width / 2 - stage.left - w / 2, stage.width - w - 8))}px`;
+  form.style.top = `${pin.bottom - stage.top + 8}px`;
+  form.querySelector(".btn").disabled = !form.querySelector("textarea").value.trim();
+}
+
+function closeDraft(art) {
+  S.draft = null;
+  const form = art.querySelector(".mark-form");
+  if (form) form.querySelector("textarea").value = "";
+  paintMarks(art, S.comments[art.id] ?? [], S.ps);
+  paintDraft(art);
+}
+
+function setStageMode(art, mode) {
+  const stage = art.querySelector(".stage"), cmp = art.querySelector(".compare");
+  if (!stage) return;
+  stage.dataset.mode = mode;
+  if (mode !== "side") cmp.dataset.mode = mode;
+  art.querySelectorAll(".seg button").forEach((x) => x.setAttribute("aria-pressed", String(x.dataset.m === mode)));
+}
+
+function setDrawing(art, on) {
+  // Kept in state too, so a re-render (filters, live updates) does not drop drawing mode.
+  if (on) { S.drawing.add(art.id); art.dataset.draw = "1"; setStageMode(art, "side"); } else { S.drawing.delete(art.id); delete art.dataset.draw; }
+  art.querySelector(".draw-btn")?.setAttribute("aria-pressed", String(on));
+}
+
+// Freehand on the shot: points are kept in 0–1 coordinates of the image, thinned to one per
+// ~0.4% of travel and capped, so a stroke stays a few KB inside its comment.
+document.getElementById("main").addEventListener("pointerdown", (e) => {
+  const svg = e.target.closest('article[data-draw="1"] .ink');
+  // One open mark at a time: it is saved with its comment or cancelled before the next.
+  if (!svg || e.button > 0 || S.draft) return;
+  e.preventDefault();
+  const art = svg.closest("article"), side = svg.closest(".shot").dataset.side;
+  const r = svg.getBoundingClientRect();
+  const at = (ev) => [Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)), Math.min(1, Math.max(0, (ev.clientY - r.top) / r.height))].map((v) => Math.round(v * 10000) / 10000);
+  const pts = [at(e)];
+  svg.setPointerCapture(e.pointerId);
+  const live = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  live.setAttribute("class", "pending");
+  live.style.stroke = S.myColor || "var(--accent)";
+  svg.append(live);
+  const move = (ev) => {
+    const p = at(ev), q = pts[pts.length - 1];
+    if (pts.length < 400 && Math.hypot(p[0] - q[0], p[1] - q[1]) > 0.004) { pts.push(p); live.setAttribute("d", pathD(pts)); }
+  };
+  const up = () => {
+    svg.removeEventListener("pointermove", move);
+    svg.removeEventListener("pointerup", up);
+    svg.removeEventListener("pointercancel", up);
+    live.remove();
+    S.draft = { id: art.id, side, pts };
+    paintMarks(art, S.comments[art.id] ?? [], S.ps);
+    paintDraft(art);
+    art.querySelector(".mark-form textarea").focus({ preventScroll: true });
+  };
+  svg.addEventListener("pointermove", move);
+  svg.addEventListener("pointerup", up);
+  svg.addEventListener("pointercancel", up);
+});
+
+// Hovering a comment or its mark lights up both.
+function hot(art, cid, on) {
+  if (!cid) return;
+  art.querySelectorAll(`[data-cid="${CSS.escape(cid)}"]`).forEach((el) => el.classList.toggle("hot", on));
+}
+document.getElementById("main").addEventListener("pointerover", (e) => {
+  const el = e.target.closest(".comment[data-cid], .pin[data-cid]");
+  if (el) hot(el.closest("article"), el.dataset.cid, true);
+});
+document.getElementById("main").addEventListener("pointerout", (e) => {
+  const el = e.target.closest(".comment[data-cid], .pin[data-cid]");
+  if (el) hot(el.closest("article"), el.dataset.cid, false);
+});
+
+function wire(cmp) {
+  const range = cmp.querySelector("input");
+  range.addEventListener("input", () => cmp.style.setProperty("--pos", range.value + "%"));
+  const art = cmp.closest("article");
+  art.querySelector(".seg").addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    // Drawing happens on the side-by-side view; leaving it ends drawing.
+    if (b.dataset.m !== "side") setDrawing(art, false);
+    setStageMode(art, b.dataset.m);
+  });
+}
+
+let io, posIo;
+function observe() {
+  io?.disconnect();
+  const links = new Map([...document.querySelectorAll("#nav a")].map((a) => [a.getAttribute("href").slice(1), a]));
+  io = new IntersectionObserver((entries) => {
+    for (const e of entries) if (e.isIntersecting) {
+      links.forEach((a) => a.classList.remove("active"));
+      links.get(e.target.id)?.classList.add("active");
+    }
+  }, { rootMargin: "-20% 0px -70% 0px" });
+  document.querySelectorAll("section.page").forEach((s) => io.observe(s));
+  // Cards crossing the upper band move the counter; no scroll listener needed.
+  posIo?.disconnect();
+  posIo = new IntersectionObserver(updatePos, { rootMargin: `0px 0px -${Math.max(0, innerHeight - CARD_TOP)}px 0px` });
+  document.querySelectorAll("article.item").forEach((a) => posIo.observe(a));
+  updatePos();
+}
+
+function showError(box, e) {
+  if (e?.code === "invalid_argument" || e?.code === "not_granted") { S.canWrite = false; paintReviews(); }
+  const p = box.querySelector(".err");
+  p.textContent = e?.code === "quota_exceeded" ? "Хранилище заполнено, удалите старые комментарии." :
+    e?.code === "invalid_argument" ? "У вас доступ только на просмотр." : "Не сохранилось, попробуйте ещё раз.";
+  p.hidden = false;
+}
+
+const main = document.getElementById("main");
+main.addEventListener("click", async (e) => {
+  const art = e.target.closest("article");
+  const draw = e.target.closest(".draw-btn");
+  if (draw) { setDrawing(art, art.dataset.draw !== "1"); return; }
+  if (e.target.closest(".mark-form [data-cancel]")) { closeDraft(art); return; }
+  const show = e.target.closest("[data-show]");
+  if (show) {
+    setStageMode(art, "side");
+    art.querySelector(".stage").scrollIntoView({ block: "center", behavior: "smooth" });
+    hot(art, show.dataset.show, true);
+    setTimeout(() => hot(art, show.dataset.show, false), 1600);
+    return;
+  }
+  const box = e.target.closest(".review"); if (!box || !S.db) return;
+  const b = e.target.closest(".dec button");
+  if (b) {
+    const id = box.dataset.id, v = b.dataset.v;
+    box.querySelectorAll(".dec button").forEach((x) => (x.disabled = true));
+    try {
+      const ref = S.db.collection("decisions").doc(id);
+      if (dec(id) === v) await ref.delete();
+      else await ref.set({ status: v, by: S.me, at: Date.now() });
+      box.querySelector(".err").hidden = true;
+    } catch (err) { showError(box, err); }
+    box.querySelectorAll(".dec button").forEach((x) => (x.disabled = !S.canWrite));
+    return;
+  }
+  const del = e.target.closest("[data-del]");
+  if (del) {
+    // No confirm() in the viewer: the first click arms, the second deletes.
+    if (!del.classList.contains("armed")) { del.classList.add("armed"); del.textContent = "Точно удалить?"; return; }
+    try { await S.db.collection("comments").doc(del.dataset.del).delete(); } catch (err) { showError(box, err); }
+  }
+});
+main.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const form = e.target, art = form.closest("article"), box = art.querySelector(".review"), ta = form.querySelector("textarea");
+  const text = ta.value.trim(), id = art.id;
+  const draft = form.matches(".mark-form") ? S.draft : null;
+  // A mark is never saved without its comment.
+  if (!text || !S.db || (form.matches(".mark-form") && !draft)) return;
+  const btn = form.querySelector(".btn"); btn.disabled = true;
+  try {
+    await S.db.collection("comments").add({ item: id, text, by: S.me, at: Date.now(), ...(draft ? { marks: [{ side: draft.side, pts: draft.pts }] } : {}) });
+    ta.value = ""; box.querySelector(".err").hidden = true;
+    if (draft && S.draft === draft) closeDraft(art);
+  } catch (err) { showError(box, err); btn.disabled = false; return; }
+  btn.disabled = form.matches(".mark-form");
+});
+main.addEventListener("input", (e) => {
+  const form = e.target.closest(".mark-form");
+  if (form) form.querySelector(".btn").disabled = !e.target.value.trim();
+});
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape") return;
+  // Esc first drops the open mark, then leaves drawing mode.
+  const open = S.draft && document.getElementById(S.draft.id);
+  if (open) { closeDraft(open); return; }
+  document.querySelectorAll('article[data-draw="1"]').forEach((a) => setDrawing(a, false));
+});
+main.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && e.target.matches(".c-form textarea, .mark-form textarea")) e.target.form.requestSubmit();
+});
+
+document.querySelector(".filters").addEventListener("click", (e) => {
+  const b = e.target.closest(".chip"); if (!b) return;
+  filter = b.dataset.f;
+  document.querySelectorAll(".chip").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+  render();
+});
+
+// Stepping: the current card is the last one whose top has reached the top of the screen
+// (cards stop 24px below it, their scroll margin); at the very bottom of the page it is the
+// last card, which cannot scroll higher. Before the first card the counter shows 0.
+const CARD_TOP = 48;
+const cards = () => [...document.querySelectorAll("article.item")];
+function currentCard() {
+  const list = cards();
+  if (innerHeight + scrollY >= document.documentElement.scrollHeight - 4 && scrollY > 0) return list.length - 1;
+  let i = -1;
+  list.forEach((a, k) => { if (a.getBoundingClientRect().top <= CARD_TOP) i = k; });
+  return i;
+}
+function updatePos() {
+  const n = cards().length;
+  document.getElementById("pos").textContent = n ? `${currentCard() + 1} / ${n}` : "0 / 0";
+}
+function step(d) {
+  const list = cards();
+  if (!list.length) return;
+  const i = currentCard();
+  // "Previous" from the middle of a card returns to its start first.
+  const target = d < 0 && i >= 0 && list[i].getBoundingClientRect().top < -10 ? i : Math.max(0, Math.min(list.length - 1, i + d));
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  list[target].scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
+  // The counter follows the scroll through the observer; set it now for the target too.
+  document.getElementById("pos").textContent = `${target + 1} / ${list.length}`;
+}
+document.querySelector(".stepper").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-step]");
+  if (b) step(+b.dataset.step);
+});
+document.addEventListener("keydown", (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest("input, textarea, select, [contenteditable]")) return;
+  if (e.key === "j" || e.key === "о") step(1);
+  if (e.key === "k" || e.key === "л") step(-1);
+});
+
+function onData() {
+  // Decision filters change which cards exist; other filters only need the slots refreshed.
+  if (filter === "open" || filter in DEC) render(); else { stats(); paintReviews(); }
+}
+
+async function connect() {
+  const sync = document.getElementById("sync");
+  const use = window.claude?.use;
+  const [db, user] = use ? await Promise.all([use("db"), use("user")]) : [null, null];
+  S.ready = true;
+  if (!db) { paintReviews(); return; }
+  S.db = db; S.user = user;
+  S.me = (await user?.id()) ?? null;
+  S.canWrite = (await user?.can("data.write")) !== false && S.me !== null;
+  S.isEditor = (await user?.canEdit()) ?? false;
+  S.myColor = (await user?.me())?.color ?? "";
+  const fresh = new Set();
+  const timer = setTimeout(() => { sync.textContent = "Не удаётся получить отметки, показанное может быть неактуальным."; sync.hidden = false; }, 10000);
+  const loaded = (key, m) => { if (!m.fromCache) fresh.add(key); if (fresh.size === 2) { clearTimeout(timer); sync.hidden = true; } };
+  const failed = () => { clearTimeout(timer); sync.textContent = "Отметки и комментарии сейчас недоступны."; sync.hidden = false; };
+  db.collection("decisions").onSnapshot((snap) => {
+    S.decisions = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()]));
+    loaded("d", snap.metadata); onData();
+  }, failed);
+  db.collection("comments").orderBy("at").onSnapshot((snap) => {
+    const by = {};
+    for (const d of snap.docs) { const c = d.data(); (by[c.item] ??= []).push({ ...c, cid: d.id }); }
+    S.comments = by;
+    loaded("c", snap.metadata); onData();
+  }, failed);
+  // «Готово» tells the agent the review is finished; the user still says so in the chat.
+  const doneBtn = document.getElementById("done");
+  document.getElementById("done-row").hidden = false;
+  db.collection("state").onSnapshot((snap) => {
+    const done = snap.docs.find((d) => d.id === "done");
+    doneBtn.setAttribute("aria-pressed", String(!!done));
+    doneBtn.textContent = done ? "Готово ✓" : "Готово";
+    document.getElementById("done-note").textContent = done ? `Отмечено ${when(done.data().at)}. Повторный клик снимает отметку.` : "Нажмите, когда разберёте все карточки.";
+  }, failed);
+  doneBtn.onclick = async () => {
+    const ref = db.collection("state").doc("done");
+    try { doneBtn.getAttribute("aria-pressed") === "true" ? await ref.delete() : await ref.set({ at: Date.now() }); }
+    catch { failed(); }
+  };
+  render();
+}
+
+render();
+if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView();
+connect();
+</script>
+</body>
+</html>

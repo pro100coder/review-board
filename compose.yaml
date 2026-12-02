@@ -1,0 +1,43 @@
+# Runs the review-board code in its own containers. Nothing runs until bin/review-board needs it;
+# the board itself is served by the Cloudflare Worker in worker/ (README.md, «Cloudflare»).
+#   cli: the one-off `bin/review-board` commands. They build boards from review dirs, upload them
+#     to the Worker and read the votes back. REVIEW_BOARD_URL / REVIEW_BOARD_TOKEN come from
+#     ~/.config/review-board/env through bin/review-board.
+#   board: tests, screenshots for projects without Playwright, and wrangler.
+#     docker compose run --rm board sh -c 'node --test server/*.test.mjs worker/*.test.mjs'
+#     REVIEW_ROOT=<project dir> docker compose -f <plugin>/compose.yaml run --rm board \
+#       node server/shot.mjs <url> /work/<out.png> …
+# Code is mounted read-only, so edits apply without a rebuild.
+# Pages served on the host are reachable as http://host.docker.internal:<port>.
+name: review-board
+services:
+  cli:
+    build: .
+    working_dir: /opt/rb
+    init: true
+    # Set by bin/review-board, so files the board writes belong to the host user.
+    user: "${RB_USER:-1000:1000}"
+    environment:
+      HOME: /tmp
+      REVIEW_BOARD_ROOT: ${REVIEW_BOARD_ROOT:-${HOME}/Projects}
+      REVIEW_BOARD_URL: ${REVIEW_BOARD_URL:-}
+      REVIEW_BOARD_TOKEN: ${REVIEW_BOARD_TOKEN:-}
+    volumes:
+      - ./server:/opt/rb/server:ro
+      # Same path inside and out, so commands take the host's absolute review dirs as they are.
+      - ${REVIEW_BOARD_ROOT:-${HOME}/Projects}:${REVIEW_BOARD_ROOT:-${HOME}/Projects}
+  board:
+    build: .
+    working_dir: /opt/rb
+    environment:
+      # wrangler deploy / secret put; empty for tests.
+      CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:-}
+      CLOUDFLARE_ACCOUNT_ID: ${CLOUDFLARE_ACCOUNT_ID:-}
+      WRANGLER_SEND_METRICS: "false"
+    volumes:
+      - ./server:/opt/rb/server:ro
+      # Writable: wrangler keeps its bundle in worker/.wrangler (gitignored).
+      - ./worker:/opt/rb/worker
+      - ${REVIEW_ROOT:-.}:/work
+    extra_hosts:
+      - "host.docker.internal:host-gateway"

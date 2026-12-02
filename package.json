@@ -1,0 +1,10 @@
+{
+	"name": "review-board-runtime",
+	"private": true,
+	"type": "module",
+	"description": "Runtime of the review-board CLI, screenshot helpers and its Cloudflare Worker; installed into its own image.",
+	"dependencies": {
+		"playwright": "1.64.0",
+		"wrangler": "4.169.0"
+	}
+}

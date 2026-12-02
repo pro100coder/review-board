@@ -1,0 +1,12 @@
+{
+  "name": "review-board",
+  "interface": { "displayName": "Review board" },
+  "plugins": [
+    {
+      "name": "review-board",
+      "source": { "source": "local", "path": "./" },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Productivity"
+    }
+  ]
+}

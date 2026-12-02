@@ -1,0 +1,12 @@
+{
+  "name": "review-board",
+  "version": "2.1.0",
+  "description": "Approval-gated review: before/after proposals on a web board served by a Cloudflare Worker, decisions back through bin/review-board. Boards from any project or machine; nothing runs locally.",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Review board",
+    "shortDescription": "Before/after proposals approved on a web board",
+    "category": "Productivity",
+    "capabilities": ["Instructions", "Read", "Write"]
+  }
+}
