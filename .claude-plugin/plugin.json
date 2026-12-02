@@ -1,5 +1,10 @@
 {
   "name": "review-board",
-  "version": "2.1.0",
-  "description": "Approval-gated review: before/after proposals on a web board served by a Cloudflare Worker, decisions back through bin/review-board. Boards from any project or machine; nothing runs locally."
+  "version": "3.0.0",
+  "description": "Your AI agent proposes, you decide: before/after cards on a shareable web board, Apply / Skip / Discuss on each, and only what you approve gets implemented.",
+  "author": { "name": "Pavel Busel", "url": "https://github.com/pro100coder" },
+  "homepage": "https://github.com/pro100coder/review-board",
+  "repository": "https://github.com/pro100coder/review-board",
+  "license": "MIT",
+  "keywords": ["review", "approval", "design-review", "human-in-the-loop", "before-after"]
 }

@@ -1,14 +1,28 @@
 #!/bin/sh
-# review-board: boards are published to the Cloudflare Worker (worker/), nothing runs locally between commands.
+# review-board: boards are published to a board server (the public one unless REVIEW_BOARD_URL says
+# otherwise); nothing runs locally between commands.
 #   review-board init <review_dir> <title> '<groups json>'
 #   review-board build <review_dir>       renders, uploads, prints the board url
-#   review-board decisions <review_dir>   reads the owner's votes back from the Worker
-# REVIEW_BOARD_URL and REVIEW_BOARD_TOKEN come from the environment or ~/.config/review-board/env.
+#   review-board decisions <review_dir>   reads the owner's votes back from the server
+# Optional settings come from the environment or ~/.config/review-board/env:
+#   REVIEW_BOARD_URL    your own server (SELF-HOSTING.md)
+#   REVIEW_BOARD_TOKEN  that server's admin token (skips its public limits)
+#   REVIEW_BOARD_ROOT   the folder the container may write to (default: below)
 set -eu
 env_file="${REVIEW_BOARD_ENV:-$HOME/.config/review-board/env}"
 # shellcheck disable=SC1090
 [ -f "$env_file" ] && . "$env_file"
-export REVIEW_BOARD_URL="${REVIEW_BOARD_URL:-}" REVIEW_BOARD_TOKEN="${REVIEW_BOARD_TOKEN:-}"
+# The container sees one folder: the git repo (or folder) the agent runs in. Not the home dir or /,
+# though: reviews outside a project go to the data dir instead.
+data="${XDG_DATA_HOME:-$HOME/.local/share}/review-board"
+if [ -z "${REVIEW_BOARD_ROOT:-}" ]; then
+	REVIEW_BOARD_ROOT="$(git rev-parse --show-toplevel 2>/dev/null || pwd -P)"
+	case "$REVIEW_BOARD_ROOT" in / | "$HOME" | "$(cd "$HOME" && pwd -P)") REVIEW_BOARD_ROOT="$data" ;; esac
+fi
+mkdir -p "$data"
 cd "$(dirname "$0")/.."
-export RB_USER="$(id -u):$(id -g)" REVIEW_BOARD_ROOT="${REVIEW_BOARD_ROOT:-$HOME/Projects}"
+# The prebuilt image of this plugin version, pulled from ghcr.io; built locally when it cannot be.
+RB_TAG="$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' .claude-plugin/plugin.json)"
+export REVIEW_BOARD_URL="${REVIEW_BOARD_URL:-}" REVIEW_BOARD_TOKEN="${REVIEW_BOARD_TOKEN:-}" REVIEW_BOARD_ROOT RB_TAG
+export RB_USER="$(id -u):$(id -g)"
 exec docker compose --progress quiet run --rm -T cli node server/cli.mjs "$@"

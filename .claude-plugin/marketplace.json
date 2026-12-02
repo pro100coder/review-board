@@ -1,12 +1,12 @@
 {
   "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
   "name": "review-board",
-  "description": "Approval-gated review boards published to a Cloudflare Worker.",
-  "owner": { "name": "review-board" },
+  "description": "Approval-gated review boards for coding agents.",
+  "owner": { "name": "Pavel Busel", "url": "https://github.com/pro100coder" },
   "plugins": [
     {
       "name": "review-board",
-      "description": "Approval-gated review board: before/after cards, votes and comments on a web page.",
+      "description": "Your AI agent proposes, you decide: before/after cards on a web board, and only approved changes get implemented.",
       "source": "./",
       "category": "productivity"
     }

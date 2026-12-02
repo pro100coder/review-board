@@ -15,7 +15,8 @@ import { run } from "./cli.mjs";
 const TOKEN = "test-token";
 let root, worker, url, browser;
 const cli = async (...args) => {
-	const r = await run(args, { root, url, token: TOKEN });
+	// No token: anyone's plugin publishes to a public server.
+	const r = await run(args, { root, url, token: "" });
 	return { ...r.out, code: r.code };
 };
 
@@ -83,34 +84,58 @@ test("build refuses render-breaking items, warns on the rest, and publishes the 
 	assert.equal(res.status, 200);
 	assert.match(await res.text(), /^<!doctype html>/i, "served as a standards-mode page");
 	assert.equal((await fetch(new URL("img/ui-ok-before.webp", ok.url))).status, 200, "images are published with the page");
+	const saved = JSON.parse(await readFile(path.join(dir, "board.json"), "utf8"));
+	assert.ok(ok.url.includes(saved.id) && saved.key && !ok.url.includes(saved.key), "the board's key stays in board.json, out of the link");
 	assert.equal((await cli("build", dir)).url, ok.url, "a rebuild keeps the link");
 	const other = path.join(root, "p2b");
 	await cli("init", other, "T", ui);
 	assert.notEqual((await cli("build", other)).url, ok.url, "every review dir gets its own board");
 });
 
-test("a board id from before UUIDs is replaced, so the board still publishes", async () => {
+test("a board.json from before board keys gets a new board, so it still publishes", async () => {
 	const dir = path.join(root, "p2c");
 	await cli("init", dir, "T", ui);
 	const file = path.join(dir, "board.json");
-	await writeFile(file, JSON.stringify({ ...JSON.parse(await readFile(file, "utf8")), id: "dpklkV5UMDz5UunBZXKAY0Dm" }));
+	const old = crypto.randomUUID();
+	await writeFile(file, JSON.stringify({ ...JSON.parse(await readFile(file, "utf8")), id: old }));
 	const r = await cli("build", dir);
 	assert.equal(r.code, 0, r.error);
 	assert.equal((await fetch(r.url)).status, 200);
-	assert.ok(r.url.includes(JSON.parse(await readFile(file, "utf8")).id), "the new id is saved for the next build");
+	const saved = JSON.parse(await readFile(file, "utf8"));
+	assert.ok(saved.id !== old && saved.key && r.url.includes(saved.id), "the new id and key are saved for the next build");
 });
 
-test("build and decisions say how to configure the Worker when it is not set", async () => {
+test("a board the server no longer has is published again under a new link", async () => {
 	const dir = path.join(root, "p3");
 	await cli("init", dir, "T", ui);
-	for (const cmd of ["build", "decisions"]) {
-		const r = await run([cmd, dir], { root, url: "", token: "" });
-		assert.equal(r.code, 1);
-		assert.match(r.out.error, /REVIEW_BOARD_URL.*REVIEW_BOARD_TOKEN/);
-	}
-	const wrong = await run(["build", dir], { root, url, token: "nope" });
+	const first = await cli("build", dir);
+	const { id } = JSON.parse(await readFile(path.join(dir, "board.json"), "utf8"));
+	// Same as expiry: the admin's delete drops the page, the votes and the key.
+	await fetch(`${url}/api/admin/boards/${id}`, { method: "DELETE", headers: { authorization: `Bearer ${TOKEN}` } });
+	const again = await cli("build", dir);
+	assert.equal(again.code, 0, again.error);
+	assert.notEqual(again.url, first.url);
+	assert.equal((await fetch(again.url)).status, 200);
+	assert.equal((await cli("decisions", dir)).code, 0, "decisions read the new board");
+});
+
+test("an admin token skips the public limits, and a wrong one is named in the error", async () => {
+	const dir = path.join(root, "p3b");
+	await cli("init", dir, "T", ui);
+	assert.equal((await run(["build", dir], { root, url, token: TOKEN })).code, 0);
+	const other = path.join(root, "p3c");
+	await cli("init", other, "T", ui);
+	const wrong = await run(["build", other], { root, url, token: "nope" });
 	assert.equal(wrong.code, 1);
-	assert.match(wrong.out.error, /401/);
+	assert.match(wrong.out.error, /401.*REVIEW_BOARD_TOKEN/);
+});
+
+test("an unreachable server is an error that names REVIEW_BOARD_URL", async () => {
+	const dir = path.join(root, "p3d");
+	await cli("init", dir, "T", ui);
+	const r = await run(["build", dir], { root, url: "http://127.0.0.1:9", token: "" });
+	assert.equal(r.code, 1);
+	assert.match(r.out.error, /REVIEW_BOARD_URL/);
 });
 
 test("a broken manifest is an error, not a crash", async () => {

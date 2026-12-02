@@ -25,7 +25,7 @@ for (const [name, color, w, h] of [
 	await p.screenshot({ path: path.join(dir, "ui", "shots", `${name}.png`) });
 	await p.close();
 }
-await writeFile(path.join(dir, "board.json"), JSON.stringify({ title: "Self </script> test", lead: "Lead", scale: 2, groups: { ui: "Interface", copy: "Copy" } }));
+await writeFile(path.join(dir, "board.json"), JSON.stringify({ title: "Self </script> $& /*BOARD*/{} test", lead: "Lead", scale: 2, groups: { ui: "Interface", copy: "Copy" } }));
 const shot = (id, extra = {}) => ({ id: `ui-${id}`, page: "Home", route: "/", element: id, problem: "p", change: "c", before: `shots/${id}-before.png`, after: `shots/${id}-after.png`, ...extra });
 await writeFile(path.join(dir, "ui", "manifest.json"), JSON.stringify([
 	shot("grow", { severity: "high", viewport: "desktop", proto: "proto/ui-grow.html" }),
@@ -45,6 +45,12 @@ assert.match(built.errors.join("\n"), /ui-skew: before is 600px wide, after 640p
 assert.match(built.warnings.join("\n"), /ui-grow: heights 240\/320, opens side by side/);
 assert.equal(built.items, 3);
 assert.deepEqual((await readdir(path.join(dir, "out", "img"))).filter((f) => f.startsWith("ui-grow")).sort(), ["ui-grow-after.webp", "ui-grow-before.webp"], "images re-encoded to WebP");
+// out/board.json is what gets uploaded: the page's data, with paths relative to the review dir,
+// so nothing about the machine (home dir, user name) leaves it.
+const uploaded = await readFile(path.join(dir, "out", "board.json"), "utf8");
+assert.deepEqual(JSON.parse(uploaded).items.map((i) => i.id), ["ui-grow", "ui-same", "copy-cta"]);
+assert.equal(JSON.parse(uploaded).items[0].proto, "ui/proto/ui-grow.html");
+assert.ok(!uploaded.includes(dir), "no local path is uploaded");
 
 // shot.mjs: a page served over HTTP under a non-loopback name (like host.docker.internal)
 // is shot at 2x; third-party requests stay blocked.
@@ -73,7 +79,7 @@ await assert.rejects(initBoard(path.join(dir, "bad"), "T", { "Bad Key": "x" }), 
 assert.deepEqual(await buildBoard(fresh), { items: 0, errors: [], warnings: [] });
 
 const html = await readFile(path.join(dir, "out", "index.html"), "utf8");
-assert.match(html, /<title>Self &lt;\/script&gt; test<\/title>/, "title is escaped");
+assert.ok(html.includes("<title>Self &lt;/script&gt; $&amp; /*BOARD*/{} test</title>"), "title is escaped text; neither $& nor a placeholder in it expands");
 
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
@@ -102,7 +108,7 @@ const state = await page.evaluate(() => {
 	};
 });
 assert.deepEqual(errors, []);
-assert.equal(state.title, "Self </script> test");
+assert.equal(state.title, "Self </script> $& /*BOARD*/{} test");
 assert.deepEqual(state.sections, ["Home", "Copy"], "sections by page, falling back to the group label");
 assert.equal(state.ratio, "1000 / 320", "slider sized to the taller image");
 assert.equal(state.cssWidth, "500px", "2x shots are shown at their CSS width");
@@ -114,7 +120,7 @@ assert.equal(new Set(state.imgTops).size, 1, "both shots start on the same line"
 assert.deepEqual(state.del, ["Get", "started", "for"]);
 assert.deepEqual(state.ins, ["Start"]);
 assert.equal(state.textSeg, null, "text items have no slider controls");
-assert.match(state.off, /по ссылке от агента/, "opened as a local file, the page explains where voting works");
+assert.match(state.off, /at the agent's link/, "opened as a local file, the page explains where voting works");
 
 // Stepping through proposals: buttons and J/K scroll to the next or previous card.
 const topOf = (id) => page.locator(`#${id}`).evaluate((a) => Math.round(a.getBoundingClientRect().top));
@@ -216,7 +222,7 @@ const save = async (text) => {
 
 await stroke("after", 0.1, 0.2, 0.05, 0.05);
 assert.ok(await markForm.isVisible(), "a comment form opens right after drawing");
-assert.match(await markForm.locator("label").textContent(), /Пометка 1/);
+assert.match(await markForm.locator("label").textContent(), /Mark 1/);
 if (process.env.LOOK) await art.locator(".stage").screenshot({ path: process.env.LOOK });
 assert.ok(await markForm.locator("textarea").evaluate((t) => t === document.activeElement), "the form takes focus");
 assert.ok(await markForm.locator(".btn").isDisabled(), "a mark cannot be saved without a comment");
@@ -226,7 +232,7 @@ await save("Подсказка в одну строку");
 assert.ok(await markForm.isHidden(), "the form closes after saving");
 
 await stroke("before", 0.2, 0.7, 0.04, -0.02);
-assert.match(await markForm.locator("label").textContent(), /Пометка 2/, "each mark gets the next number");
+assert.match(await markForm.locator("label").textContent(), /Mark 2/, "each mark gets the next number");
 await save("Роль выровнять по полю");
 
 // A cancelled stroke leaves nothing behind.
@@ -239,7 +245,7 @@ assert.equal(await art.locator(".ink path.pending").count(), 0, "cancel removes 
 await art.locator(".stage").scrollIntoViewIfNeeded();
 const bb = await art.locator('.shot[data-side="before"] .ink').boundingBox();
 await viewer.mouse.click(bb.x + bb.width * 0.5, bb.y + bb.height * 0.5);
-assert.match(await markForm.locator("label").textContent(), /Пометка 3/);
+assert.match(await markForm.locator("label").textContent(), /Mark 3/);
 await save("Точка");
 
 const saved = await comments();

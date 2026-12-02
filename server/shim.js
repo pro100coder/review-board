@@ -1,9 +1,9 @@
 // Injected into the served board: the window.claude.use("db" | "user") interface the template was
-// written against (Claude Artifacts), backed by the local board server's api/ routes.
+// written against (Claude Artifacts), backed by the Worker's /b/<id>/api/ routes.
 (() => {
 	const api = async (p, method = "GET", body) => {
 		const r = await fetch(`api/${p}`, { method, headers: { "content-type": "application/json" }, body: body && JSON.stringify(body) });
-		if (!r.ok) throw Object.assign(new Error(`board server: ${r.status}`), { code: "unavailable" });
+		if (!r.ok) throw Object.assign(new Error(`board service: ${r.status}`), { code: "unavailable" });
 		return r.json();
 	};
 	const listeners = {};
@@ -35,7 +35,7 @@
 		can: async () => true,
 		canEdit: async () => true,
 		me: async () => ({ id: me, color: "" }),
-		profiles: async (ids) => Object.fromEntries([].concat(ids).map((id) => [id, { id, name: "Вы", avatarUrl: "", color: "" }])),
+		profiles: async (ids) => Object.fromEntries([].concat(ids).map((id) => [id, { id, name: "You", avatarUrl: "", color: "" }])),
 	};
 	window.claude = { use: async (n) => (n === "db" ? { collection: coll } : n === "user" ? user : null) };
 })();

@@ -1,16 +1,32 @@
-// review-board Worker: boards pushed from any project, votes in one Durable Object per board.
-// Deploy and setup: ../README.md («Cloudflare»).
+// review-board Worker: boards pushed by anyone's plugin, votes in one Durable Object per board.
+// Deploy your own: ../SELF-HOSTING.md. A custom domain: `wrangler deploy --domain <host>`.
 {
 	"$schema": "../node_modules/wrangler/config-schema.json",
 	"name": "review-board",
 	"main": "index.mjs",
 	"compatibility_date": "2026-11-01",
+	"workers_dev": true,
+	// The page template and the board shim are bundled as text (*.html is text by default).
+	"rules": [{ "type": "Text", "globs": ["**/shim.js"], "fallthrough": true }],
 	"r2_buckets": [{ "binding": "BOARDS", "bucket_name": "review-board" }],
-	"durable_objects": { "bindings": [{ "name": "BOARD", "class_name": "Board" }] },
-	"vars": { "RETENTION_DAYS": "90" },
-	// Served only on the custom domain, not on workers.dev.
-	"workers_dev": false,
-	"routes": [{ "pattern": "review-board.pro100coder.dev", "custom_domain": true }],
-	"migrations":[{ "tag": "v1", "new_sqlite_classes": ["Board"] }],
+	"durable_objects": {
+		"bindings": [
+			{ "name": "BOARD", "class_name": "Board" },
+			{ "name": "LIMITER", "class_name": "Limiter" }
+		]
+	},
+	"vars": {
+		// Days a board, its images and votes are kept after its last publish.
+		"RETENTION_DAYS": "90",
+		// "false": only API_TOKEN creates boards, as on a private server.
+		"PUBLIC_UPLOADS": "true",
+		"CREATE_LIMIT_PER_HOUR": "20",
+		"BOARD_MAX_IMAGES": "200",
+		"BOARD_MAX_MB": "25"
+	},
+	"migrations": [
+		{ "tag": "v1", "new_sqlite_classes": ["Board"] },
+		{ "tag": "v2", "new_sqlite_classes": ["Limiter"] }
+	],
 	"observability": { "enabled": true }
 }

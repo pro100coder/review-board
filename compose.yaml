@@ -1,33 +1,36 @@
 # Runs the review-board code in its own containers. Nothing runs until bin/review-board needs it;
-# the board itself is served by the Cloudflare Worker in worker/ (README.md, «Cloudflare»).
+# the board itself is served by the board server (worker/, a Cloudflare Worker).
 #   cli: the one-off `bin/review-board` commands. They build boards from review dirs, upload them
-#     to the Worker and read the votes back. REVIEW_BOARD_URL / REVIEW_BOARD_TOKEN come from
-#     ~/.config/review-board/env through bin/review-board.
+#     and read the votes back. bin/review-board sets REVIEW_BOARD_ROOT and RB_TAG.
 #   board: tests, screenshots for projects without Playwright, and wrangler.
 #     docker compose run --rm board sh -c 'node --test server/*.test.mjs worker/*.test.mjs'
 #     REVIEW_ROOT=<project dir> docker compose -f <plugin>/compose.yaml run --rm board \
 #       node server/shot.mjs <url> /work/<out.png> …
-# Code is mounted read-only, so edits apply without a rebuild.
-# Pages served on the host are reachable as http://host.docker.internal:<port>.
+# The image holds only dependencies (Playwright, wrangler). It is pulled from ghcr.io for the plugin's
+# version and built from the Dockerfile when it cannot be pulled. Code is mounted read-only, so edits
+# apply without a rebuild. Pages served on the host are reachable as http://host.docker.internal:<port>.
 name: review-board
+x-image: &image
+  image: ghcr.io/pro100coder/review-board:${RB_TAG:-dev}
+  build: .
 services:
   cli:
-    build: .
+    <<: *image
     working_dir: /opt/rb
     init: true
     # Set by bin/review-board, so files the board writes belong to the host user.
     user: "${RB_USER:-1000:1000}"
     environment:
       HOME: /tmp
-      REVIEW_BOARD_ROOT: ${REVIEW_BOARD_ROOT:-${HOME}/Projects}
+      REVIEW_BOARD_ROOT: ${REVIEW_BOARD_ROOT:-/tmp/review-board}
       REVIEW_BOARD_URL: ${REVIEW_BOARD_URL:-}
       REVIEW_BOARD_TOKEN: ${REVIEW_BOARD_TOKEN:-}
     volumes:
       - ./server:/opt/rb/server:ro
       # Same path inside and out, so commands take the host's absolute review dirs as they are.
-      - ${REVIEW_BOARD_ROOT:-${HOME}/Projects}:${REVIEW_BOARD_ROOT:-${HOME}/Projects}
+      - ${REVIEW_BOARD_ROOT:-/tmp/review-board}:${REVIEW_BOARD_ROOT:-/tmp/review-board}
   board:
-    build: .
+    <<: *image
     working_dir: /opt/rb
     environment:
       # wrangler deploy / secret put; empty for tests.

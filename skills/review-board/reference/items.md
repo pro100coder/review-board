@@ -6,13 +6,13 @@ One proposal = one item. A group's `manifest.json` is an array of items; paths a
 {
   "id": "core-pricing-terms",
   "kind": "image",
-  "page": "Условия сотрудничества",
+  "page": "Pricing",
   "route": "/pricing/",
-  "element": "Выбор роли и условия",
+  "element": "Role picker and terms",
   "severity": "high",
   "viewport": "desktop",
-  "problem": "Карточка в карточке, главное действие спрятано мелкой ссылкой.",
-  "change": "Без внешней рамки, сегментный выбор роли, кнопка «Запросить условия».",
+  "problem": "A card inside a card; the main action hides behind a small link.",
+  "change": "No outer frame, a segmented role picker, a Request terms button.",
   "before": "before/core-pricing-terms.png",
   "after": "after/core-pricing-terms.png",
   "proto": "proto/core-pricing-terms.html"
@@ -32,15 +32,15 @@ One proposal = one item. A group's `manifest.json` is an array of items; paths a
 | `change` | yes | 1–3 sentences: what the proposal does. |
 | `before`, `after` | yes | PNG paths (`image`) or full text (`text`). Both PNGs come from the same frame (same viewport, clip box and scale), so their widths are equal; `build` refuses unequal widths (an error, no url). Missing `element`, `problem` or `change`, an unknown severity and a scale other than 2 are warnings. Heights may differ where the change itself changes height; such items open side by side. |
 | `scale` | no | deviceScaleFactor of the screenshots. Overrides `board.json` `scales.<group>`, then `scale`, then 1. |
-| `proto` | no | Path of the prototype file, printed under the comparison so the implementer can find it. |
+| `proto` | no | Path of the prototype file, printed under the comparison (relative to the review dir) so the implementer can find it. |
 
-`board.json` in the board folder:
+`board.json` in the board folder (`build` adds the board's `id` and `key`; keep them out of git):
 
 ```json
-{ "title": "Playerly: что перерисовать", "lead": "Слева сейчас, справа предложение. Отметьте, вносим ли правку.", "scale": 2, "groups": { "core": "Основные страницы", "copy": "Тексты" } }
+{ "title": "Acme: what to redraw", "lead": "Current state on the left, the proposal on the right. Decide on each change.", "scale": 2, "groups": { "core": "Core pages", "copy": "Copy" } }
 ```
 
-Board db (written by the page through the board server into `<review dir>/decisions.json`, `comments.json`, `state.json`; read with `bin/review-board decisions`):
+Board db (written by the page to the board server, read back with `bin/review-board decisions`):
 - `decisions/<item id>` → `{ status: "yes" | "no" | "discuss", by, at }`. No document = no decision.
 - `comments/<auto id>` → `{ item, text, by, at, marks? }`. `marks` = `[{ side: "before" | "after", pts: [[x, y], …] }]`: the stroke (or single point) drawn on that shot, coordinates 0–1 of the image. Every stroke opens a form at once and is saved only together with its comment text, so a marked comment always says what is wrong. Each stroke has its own number, counted per item in time order; deleting the comment deletes its stroke and renumbers the rest. Older boards saved a single `mark` or several strokes in one comment; the board and `decisions` read both and number every stroke.
-- `state/done` → `{ at }` once the user pressed «Готово»; `decisions` reports it as `done: true`.
+- `state/done` → `{ at }` once the user pressed Done; `decisions` reports it as `done: true`.

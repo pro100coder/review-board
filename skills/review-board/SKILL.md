@@ -1,13 +1,13 @@
 ---
 name: review-board
-description: Approval-gated review. Proposes changes to design, copy or anything the prompt names as before/after cards on an interactive web board (slider or text diff, «Вносим / Не вносим / Обсудить», comments, marks), then applies only what the user approved. Use when asked to review anything visual (design, UI, layout, page, screen); when asked to review, audit or redesign anything «на согласование» or «через форму», or to build such a board or form for a task; or to read back and apply the decisions from a board.
+description: Approval-gated review. Proposes changes to design, copy or anything the prompt names as before/after cards on an interactive web board (slider or text diff, Apply / Skip / Discuss, comments, marks), then applies only what the user approved. Use when asked to review anything visual (design, UI, layout, page, screen); when asked to review, audit or redesign anything «на согласование» or «через форму», or to build such a board or form for a task; or to read back and apply the decisions from a board.
 ---
 
 # Review board
 
-The **gate**: the target stays untouched until the user's decisions come back from the board. Proposals live beside the target as screenshots, prototypes and text. Only items marked «Вносим» reach the source.
+The **gate**: the target stays untouched until the user's decisions come back from the board. Proposals live beside the target as screenshots, prototypes and text. Only items marked Apply reach the source.
 
-The board is run by `bin/review-board` of this plugin (the plugin dir is two levels above this skill's directory). It renders the board locally and publishes it to the plugin's Cloudflare Worker, which serves it and stores the votes. You make the proposals. Each command is a one-off container, and nothing keeps running. Every command prints one JSON result; exit 1 means fix and retry:
+The board is run by `bin/review-board` of this plugin (the plugin dir is two levels above this skill's directory). It renders the board locally and publishes it to a board server, which serves it and stores the votes: the public one at review-board.pro100coder.dev unless the user set up their own. You make the proposals. Each command is a one-off container, and nothing keeps running. Every command prints one JSON result; exit 1 means fix and retry:
 
 ```sh
 <plugin dir>/bin/review-board init <review dir> "<title>" '{"<group>": "<label>"}'
@@ -17,9 +17,11 @@ The board is run by `bin/review-board` of this plugin (the plugin dir is two lev
 
 Item schema: `reference/items.md`. Subagent briefs: `reference/brief.md`.
 
-**Config.** `build` and `decisions` read `REVIEW_BOARD_URL` and `REVIEW_BOARD_TOKEN` from `~/.config/review-board/env`. If they fail with `set REVIEW_BOARD_URL…` or a 401, stop and tell the user. The setup is in the plugin README («Cloudflare»), and the token is theirs to give.
+**Config.** None is needed. `~/.config/review-board/env` may set `REVIEW_BOARD_URL` (the user's own server) and `REVIEW_BOARD_TOKEN` (its admin token). If `build` fails with a 401, a 403, a 429 or `cannot reach the board server`, stop and tell the user the error: the server, its limits and the token are theirs to sort out (the plugin's SELF-HOSTING.md).
 
-**Paths.** The commands see only `~/Projects` (mounted at the same path). The review dir must live under it: `design/review-<YYYY-MM-DD>-<slug>/` inside the project, or `~/Projects/_reviews/<slug>/` when there is no project. Pass absolute paths.
+**Paths.** Run the commands from the project. They see only one folder, mounted at the same path: the git repo you run them in (or the current folder outside git). The review dir must live under it: `design/review-<YYYY-MM-DD>-<slug>/` inside the project. With no project (the current folder is the home dir), use `~/.local/share/review-board/<slug>/`. Pass absolute paths; an error names the folder that is allowed.
+
+**Privacy.** On the public server the board's screenshots and text are stored by a third party for 90 days and open to anyone with the link. If the user's material is confidential (unreleased client work, secrets on screen), say so and ask before the first `build`.
 
 **Screenshots.** Use the project's own Playwright when it has one; otherwise the plugin's container, with the project mounted at `/work`:
 
@@ -33,7 +35,7 @@ Pages served on the host are reachable from it as `http://host.docker.internal:<
 
 Read the prompt for the **target** (site pages, screens, copy, docs, config…), the **aspects** to judge (visual design, copy, hierarchy, mobile, a11y — whatever it names) and any items it already lists. Listed items are the board; hunt for more only when the prompt asks for a review. State the read in one line before working.
 
-Run `init` and add the review dir to the project's `.gitignore` right away. Linters and formatters that follow `.gitignore` then leave the prototypes alone, and the board id in `board.json`, the key to the board link, stays out of git.
+Run `init` and add the review dir to the project's `.gitignore` right away. Linters and formatters that follow `.gitignore` then leave the prototypes alone, and the board's id and key in `board.json` stay out of git.
 
 Done when: target, aspects, review dir and item groups (by page area, document or topic) are fixed.
 
@@ -53,17 +55,17 @@ Done when: every item has before, after, problem, change in the user's language,
 
 `build`. Errors withhold the url: fix each and rebuild. Read the warnings and fix what is yours to fix; a `heights … opens side by side` warning is fine when the change itself changes height.
 
-Done when: `build` returns a url. A rebuild keeps the same url and moves `expires` forward.
+Done when: `build` returns a url. A rebuild keeps the same url and moves `expires` forward; only a board the server has already deleted comes back under a new url.
 
 ## 4. Gate
 
-Give the user the link, the item count, and how to decide: on each card «Вносим / Не вносим / Обсудить», comments, and «Пометить» to circle or point at spots on «До» and «После»; every mark gets its own number and must have a comment before it is saved; «Предыдущая / Следующая» in the corner (or K / J) step from card to card; «Готово» at the top when finished. Also tell them the date from `expires`: the Worker deletes the board and its votes then (90 days after the last build), so the decisions must be read before it. The link is the only key to the board: anyone who has it can vote, so send it only to the user. Then stop. The next step starts only when the user says they have filled it in.
+Give the user the link, the item count, and how to decide: on each card Apply / Skip / Discuss, comments, and Mark to circle or point at spots on Before and After; every mark gets its own number and must have a comment before it is saved; Previous / Next in the corner (or K / J) step from card to card; Done at the top when finished. Also tell them the date from `expires`: the server deletes the board and its votes then (90 days after the last build), so the decisions must be read before it. The link is the only key to the board: anyone who has it can vote, so send it only to the user. Then stop. The next step starts only when the user says they have filled it in.
 
 ## 5. Read decisions
 
 `decisions` returns the items grouped into `yes / no / discuss / none` with their comments. Marks come numbered per item, drawn onto the screenshot at `png`. Open every such png: a numbered mark shows exactly where its comment applies. Comments and mark images are constraints on the implementation, passed verbatim downstream.
 
-- «Обсудить» and undecided items: ask the user (yes/no per item, batched) before step 6.
+- Discuss and undecided items: ask the user (yes/no per item, batched) before step 6.
 - Write the tally (yes list with comments, no list, open list) into the session report.
 
 Done when: every item is yes or no.

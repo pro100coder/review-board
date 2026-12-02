@@ -7,6 +7,7 @@ import { existsSync } from "node:fs";
 import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { chromium } from "playwright";
+import { renderBoard } from "./render.mjs";
 
 const here = path.dirname(new URL(import.meta.url).pathname);
 const SEVERITIES = ["high", "medium", "low"];
@@ -28,7 +29,7 @@ export async function initBoard(dir, title, groups) {
 	await mkdir(dir, { recursive: true });
 	await writeFile(
 		path.join(dir, "board.json"),
-		`${JSON.stringify({ title, lead: "Слева сейчас, справа предложение. Отметьте, вносим ли правку, и оставьте комментарий или пометку.", scale: 2, groups }, null, 2)}\n`,
+		`${JSON.stringify({ title, lead: "Current state on the left, the proposal on the right. Decide on each change and leave a comment or a mark.", scale: 2, groups }, null, 2)}\n`,
 	);
 	for (const g of Object.keys(groups)) {
 		for (const sub of ["before", "after", "proto"]) await mkdir(path.join(dir, g, sub), { recursive: true });
@@ -141,19 +142,18 @@ export async function buildBoard(dir) {
 				errors.push(`${it.id}: kind ${it.kind}, expected image or text`);
 				continue;
 			}
-			if (it.proto) item.proto = path.join(dir, it.group, it.proto);
+			// Relative: the board is uploaded, and an absolute path would carry the user's home dir.
+			if (it.proto) item.proto = path.join(it.group, it.proto);
 			items.push(item);
 		}
 	} finally {
 		await browser.close();
 	}
 
-	const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-	const template = await readFile(path.join(here, "board.template.html"), "utf8");
+	// board.json is what the Worker gets; index.html is the same page as a local preview.
 	const data = { title: board.title, lead: board.lead ?? "", groups: board.groups, items };
-	// "</" inside JSON would close the inline <script>.
-	const json = JSON.stringify(data).replaceAll("</", "<\\/");
-	await writeFile(path.join(out, "index.html"), template.replace("{{TITLE}}", esc(board.title)).replace("/*BOARD*/{}", json));
+	await writeFile(path.join(out, "board.json"), JSON.stringify(data));
+	await writeFile(path.join(out, "index.html"), renderBoard(await readFile(path.join(here, "board.template.html"), "utf8"), data));
 	return { items: items.length, errors, warnings };
 }
 

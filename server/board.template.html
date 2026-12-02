@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -34,6 +34,8 @@ body { background: var(--paper); color: var(--ink); font: 400 15px/1.55 var(--sa
   padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
 .shell { max-width: 1480px; margin: 0 auto; display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 48px; padding-block: 40px 96px }
 header.top { grid-column: 1 / -1; display: grid; gap: 10px; max-width: 760px }
+.site-foot { grid-column: 1 / -1; color: var(--muted); font-size: 13px }
+.site-foot a { color: inherit }
 h1 { font-size: clamp(30px, 3.4vw, 44px); font-weight: 500; letter-spacing: -0.03em; line-height: 1.08; margin: 0; text-wrap: balance }
 .lead { color: var(--muted); margin: 0; max-width: 64ch }
 .stats { display: flex; flex-wrap: wrap; gap: 8px 22px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums }
@@ -186,36 +188,37 @@ article:not([data-draw="1"]) .draw-hint { display: none }
     <p class="lead" id="lead"></p>
     <div class="stats" id="stats"></div>
     <p class="sync" id="sync" hidden></p>
-    <p class="done-row" id="done-row" hidden><button class="btn" id="done" type="button" aria-pressed="false">Готово</button> <span id="done-note">Нажмите, когда разберёте все карточки.</span></p>
+    <p class="done-row" id="done-row" hidden><button class="btn" id="done" type="button" aria-pressed="false">Done</button> <span id="done-note">Press when you have gone through every card.</span></p>
   </header>
-  <nav class="index" aria-label="Разделы">
-    <div class="filters" role="group" aria-label="Фильтр">
-      <button class="chip" data-f="all" aria-pressed="true">Все</button>
-      <button class="chip" data-f="open" aria-pressed="false">Без решения</button>
-      <button class="chip" data-f="yes" aria-pressed="false">Вносим</button>
-      <button class="chip" data-f="discuss" aria-pressed="false">Обсудить</button>
-      <button class="chip" data-f="high" aria-pressed="false">Высокий</button>
+  <nav class="index" aria-label="Sections">
+    <div class="filters" role="group" aria-label="Filter">
+      <button class="chip" data-f="all" aria-pressed="true">All</button>
+      <button class="chip" data-f="open" aria-pressed="false">Undecided</button>
+      <button class="chip" data-f="yes" aria-pressed="false">Apply</button>
+      <button class="chip" data-f="discuss" aria-pressed="false">Discuss</button>
+      <button class="chip" data-f="high" aria-pressed="false">High</button>
     </div>
     <div class="groups" id="nav"></div>
   </nav>
   <main id="main"></main>
+  <footer class="site-foot"><a href="https://github.com/pro100coder/review-board" target="_blank" rel="noopener noreferrer">review-board</a> · <a href="https://github.com/pro100coder/review-board/blob/main/PRIVACY.md" target="_blank" rel="noopener noreferrer">Privacy &amp; abuse</a></footer>
 </div>
-<nav class="stepper" aria-label="Переход по правкам">
-  <button type="button" data-step="-1" aria-label="Предыдущая правка (K)">↑ Предыдущая</button>
+<nav class="stepper" aria-label="Step through proposals">
+  <button type="button" data-step="-1" aria-label="Previous proposal (K)">↑ Previous</button>
   <span id="pos" aria-live="polite"></span>
-  <button type="button" data-step="1" aria-label="Следующая правка (J)">Следующая ↓</button>
+  <button type="button" data-step="1" aria-label="Next proposal (J)">Next ↓</button>
 </nav>
 
 <script>
 const BOARD = /*BOARD*/{};
 const DATA = BOARD.items ?? [];
 const GROUPS = BOARD.groups ?? {};
-const SEV = { high: "Высокий", medium: "Средний", low: "Низкий" };
-const DEC = { yes: "Вносим", no: "Не вносим", discuss: "Обсудить" };
-const VIEW = { desktop: "Десктоп, 1440px", mobile: "Мобильный, 390px" };
+const SEV = { high: "High", medium: "Medium", low: "Low" };
+const DEC = { yes: "Apply", no: "Skip", discuss: "Discuss" };
+const VIEW = { desktop: "Desktop, 1440px", mobile: "Mobile, 390px" };
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 const slug = (s) => "p-" + String(s).replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "");
-const when = (t) => new Date(t).toLocaleString("ru-RU", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const when = (t) => new Date(t).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
 document.getElementById("title").textContent = BOARD.title ?? "";
 document.getElementById("lead").textContent = BOARD.lead ?? "";
@@ -251,8 +254,8 @@ function stats() {
   const open = DATA.length - n.yes - n.no - n.discuss;
   const comments = Object.values(S.comments).reduce((a, l) => a + l.length, 0);
   document.getElementById("stats").innerHTML =
-    `<span><b>${DATA.length}</b> предложений в <b>${sections(DATA).length}</b> разделах</span>` +
-    (S.db ? `<span><b>${n.yes}</b> вносим</span><span><b>${n.no}</b> не вносим</span><span><b>${n.discuss}</b> обсудить</span><span><b>${open}</b> без решения</span><span><b>${comments}</b> комментариев</span>` : "");
+    `<span><b>${DATA.length}</b> proposals in <b>${sections(DATA).length}</b> sections</span>` +
+    (S.db ? `<span><b>${n.yes}</b> apply</span><span><b>${n.no}</b> skip</span><span><b>${n.discuss}</b> discuss</span><span><b>${open}</b> undecided</span><span><b>${comments}</b> comments</span>` : "");
 }
 
 function render() {
@@ -268,7 +271,7 @@ function render() {
     <section class="page" id="${slug(p.group + "-" + p.page)}">
       <div class="page-head"><h2>${esc(p.page)}</h2>${p.route ? `<code>${esc(p.route)}</code>` : ""}</div>
       ${p.items.map(card).join("")}
-    </section>`).join("") : `<p class="empty">Под этот фильтр ничего не попало.</p>`;
+    </section>`).join("") : `<p class="empty">Nothing matches this filter.</p>`;
 
   document.querySelectorAll(".compare").forEach(wire);
   observe();
@@ -287,23 +290,23 @@ function imageBlock(it) {
   const cssW = Math.round(w / s);
   return `<div class="stage" data-mode="${startMode(it)}">
       <div class="compare" data-mode="split" style="max-width:${cssW}px;aspect-ratio:${w}/${h}">
-        <img src="${esc(it.before)}" alt="До: ${esc(it.element)}" loading="lazy" style="width:${(it.bw / w) * 100}%">
-        <img class="after" src="${esc(it.after)}" alt="После: ${esc(it.element)}" loading="lazy" style="width:${(it.aw / w) * 100}%">
-        <span class="handle"></span><span class="tag l">До</span><span class="tag r">После</span>
-        <input type="range" min="0" max="100" value="50" aria-label="Граница до и после: ${esc(it.element)}">
+        <img src="${esc(it.before)}" alt="Before: ${esc(it.element)}" loading="lazy" style="width:${(it.bw / w) * 100}%">
+        <img class="after" src="${esc(it.after)}" alt="After: ${esc(it.element)}" loading="lazy" style="width:${(it.aw / w) * 100}%">
+        <span class="handle"></span><span class="tag l">Before</span><span class="tag r">After</span>
+        <input type="range" min="0" max="100" value="50" aria-label="Before/after divider: ${esc(it.element)}">
       </div>
       <div class="sbs" style="max-width:${2 * cssW + 16}px;grid-template-columns:repeat(auto-fit,minmax(min(100%,${Math.min(cssW, 320)}px),1fr))">
-        ${[["before", "До", it.before, it.bw], ["after", "После", it.after, it.aw]].map(([side, label, src, pw]) =>
+        ${[["before", "Before", it.before, it.bw], ["after", "After", it.after, it.aw]].map(([side, label, src, pw]) =>
           `<figure><figcaption>${label}</figcaption><div class="shot" data-side="${side}" style="max-width:${Math.round(pw / s)}px">
             <img src="${esc(src)}" alt="" loading="lazy">
             <svg class="ink" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"></svg><div class="pins"></div>
           </div></figure>`).join("")}
       </div>
-      <p class="draw-hint">Обведите место или кликните точку на «До» или «После». У каждой пометки свой номер и свой комментарий. Esc выключает рисование.</p>
+      <p class="draw-hint">Circle a spot or click a point on Before or After. Every mark gets its own number and comment. Esc stops drawing.</p>
       <form class="mark-form" hidden>
         <label for="m-${esc(it.id)}"></label>
-        <textarea id="m-${esc(it.id)}" maxlength="2000" rows="2" required placeholder="Комментарий обязателен"></textarea>
-        <div class="mark-actions"><button class="btn" type="submit" disabled>Сохранить</button><button type="button" class="link-btn" data-cancel>Отменить</button></div>
+        <textarea id="m-${esc(it.id)}" maxlength="2000" rows="2" required placeholder="A comment is required"></textarea>
+        <div class="mark-actions"><button class="btn" type="submit" disabled>Save</button><button type="button" class="link-btn" data-cancel>Cancel</button></div>
       </form>
     </div>`;
 }
@@ -329,8 +332,8 @@ function diffWords(a, b) {
 function textBlock(it) {
   const [l, r] = diffWords(it.before, it.after);
   return `<div class="textcmp">
-      <div><span class="label">Сейчас</span><p class="t">${l}</p></div>
-      <div class="after-col"><span class="label">Предлагаем</span><p class="t">${r}</p></div>
+      <div><span class="label">Now</span><p class="t">${l}</p></div>
+      <div class="after-col"><span class="label">Proposed</span><p class="t">${r}</p></div>
     </div>`;
 }
 
@@ -341,19 +344,19 @@ function card(it) {
   return `<article class="item" id="${esc(it.id)}"${S.drawing.has(it.id) ? ' data-draw="1"' : ""}>
     <div class="item-head">
       <div style="display:grid;gap:6px"><h3>${esc(it.element)}</h3>${meta ? `<div class="meta">${meta}</div>` : ""}</div>
-      ${image ? `<div class="tools"><div class="seg" role="group" aria-label="Режим сравнения">${[["before", "До"], ["split", "Сравнить"], ["side", "Рядом"], ["after", "После"]].map(([m, l]) =>
+      ${image ? `<div class="tools"><div class="seg" role="group" aria-label="Comparison mode">${[["before", "Before"], ["split", "Compare"], ["side", "Side by side"], ["after", "After"]].map(([m, l]) =>
         `<button data-m="${m}" aria-pressed="${m === startMode(it)}">${l}</button>`).join("")}</div>
-        <button type="button" class="draw-btn" aria-pressed="${S.drawing.has(it.id)}" hidden>Пометить</button></div>` : "<span></span>"}
-      <div class="notes"><p><span class="label">Проблема</span>${esc(it.problem)}</p><p class="after"><span class="label">Что меняем</span>${esc(it.change)}</p></div>
+        <button type="button" class="draw-btn" aria-pressed="${S.drawing.has(it.id)}" hidden>Mark</button></div>` : "<span></span>"}
+      <div class="notes"><p><span class="label">Problem</span>${esc(it.problem)}</p><p class="after"><span class="label">Change</span>${esc(it.change)}</p></div>
     </div>
     ${image ? imageBlock(it) : textBlock(it)}
     ${it.proto ? `<div class="foot">${esc(it.proto)}</div>` : ""}
     <div class="review" data-id="${esc(it.id)}">
-      <div class="decide"><span class="label">Вносим правку?</span><div class="dec-slot"></div><div class="who"></div></div>
-      <div class="comments"><span class="label">Комментарии к правке</span><div class="c-list"></div>
+      <div class="decide"><span class="label">Apply this change?</span><div class="dec-slot"></div><div class="who"></div></div>
+      <div class="comments"><span class="label">Comments</span><div class="c-list"></div>
         <form class="c-form" data-id="${esc(it.id)}">
-          <textarea id="c-${esc(it.id)}" maxlength="2000" rows="1" aria-label="Комментарий к правке: ${esc(it.element)}" placeholder="Что поправить в предложении или при внедрении"></textarea>
-          <button class="btn" type="submit">Добавить</button>
+          <textarea id="c-${esc(it.id)}" maxlength="2000" rows="1" aria-label="Comment on: ${esc(it.element)}" placeholder="What to adjust in the proposal or when applying it"></textarea>
+          <button class="btn" type="submit">Add</button>
         </form>
         <p class="err" hidden></p>
       </div>
@@ -368,7 +371,7 @@ async function paintReviews() {
   for (const l of Object.values(S.comments)) for (const c of l) if (c.by) ids.add(c.by);
   const ps = S.user && ids.size ? await S.user.profiles([...ids]) : {};
   S.ps = ps;
-  const name = (id) => (id === S.me ? "Вы" : ps[id]?.name || "Участник");
+  const name = (id) => (id === S.me ? "You" : ps[id]?.name || "Reviewer");
 
   for (const box of document.querySelectorAll(".review")) {
     const id = box.dataset.id;
@@ -376,23 +379,23 @@ async function paintReviews() {
     box.closest("article").dataset.dec = d?.status ?? "";
     const form = box.querySelector(".c-form");
     if (!S.db) {
-      box.querySelector(".dec-slot").innerHTML = `<p class="off">${S.ready ? "Отметки и комментарии работают на доске по ссылке от агента, а не в локальном файле." : "Загружаем отметки…"}</p>`;
+      box.querySelector(".dec-slot").innerHTML = `<p class="off">${S.ready ? "Votes and comments work on the board at the agent's link, not in this local file." : "Loading votes…"}</p>`;
       box.querySelector(".who").textContent = "";
       box.querySelector(".c-list").innerHTML = "";
       form.hidden = true;
       continue;
     }
     form.hidden = !S.canWrite;
-    box.querySelector(".dec-slot").innerHTML = `<div class="dec" role="group" aria-label="Решение по правке">${Object.entries(DEC).map(([v, l]) =>
+    box.querySelector(".dec-slot").innerHTML = `<div class="dec" role="group" aria-label="Decision">${Object.entries(DEC).map(([v, l]) =>
       `<button type="button" data-v="${v}" aria-pressed="${d?.status === v}" ${S.canWrite ? "" : "disabled"}>${l}</button>`).join("")}</div>`;
-    box.querySelector(".who").textContent = d ? `${name(d.by)}, ${when(d.at)}` : S.canWrite ? "Повторный клик снимает отметку" : "Только просмотр";
+    box.querySelector(".who").textContent = d ? `${name(d.by)}, ${when(d.at)}` : S.canWrite ? "Click again to clear" : "View only";
 
     const list = S.comments[id] ?? [];
     const nums = strokeNumbers(list).out;
     const cl = box.querySelector(".c-list");
     cl.innerHTML = list.map((c) => `<div class="comment" data-cid="${esc(c.cid)}">
       <img alt="" src="${esc(ps[c.by]?.avatarUrl ?? "")}" ${ps[c.by] ? "" : "hidden"}>
-      <div><div class="c-meta">${(nums[c.cid] ?? []).map((n) => `<button type="button" class="c-num" data-show="${esc(c.cid)}" style="background:${esc(inkColor(c.by, ps))}" aria-label="Показать пометку ${n}">${n}</button>`).join("")}<b></b><span>${when(c.at)}</span>${c.by === S.me || S.isEditor ? `<button type="button" class="link-btn" data-del="${esc(c.cid)}">Удалить</button>` : ""}</div><p></p></div>
+      <div><div class="c-meta">${(nums[c.cid] ?? []).map((n) => `<button type="button" class="c-num" data-show="${esc(c.cid)}" style="background:${esc(inkColor(c.by, ps))}" aria-label="Show mark ${n}">${n}</button>`).join("")}<b></b><span>${when(c.at)}</span>${c.by === S.me || S.isEditor ? `<button type="button" class="link-btn" data-del="${esc(c.cid)}">Delete</button>` : ""}</div><p></p></div>
     </div>`).join("");
     const art = box.closest("article");
     art.querySelector(".draw-btn")?.toggleAttribute("hidden", !S.canWrite);
@@ -442,7 +445,7 @@ function paintDraft(art) {
   form.hidden = !draft;
   if (!draft) return;
   const { total } = strokeNumbers(S.comments[art.id] ?? []);
-  form.querySelector("label").textContent = `Пометка ${total + 1} на «${draft.side === "before" ? "До" : "После"}»: что здесь не так?`;
+  form.querySelector("label").textContent = `Mark ${total + 1} on ${draft.side === "before" ? "Before" : "After"}: what is wrong here?`;
   const stage = art.querySelector(".stage").getBoundingClientRect();
   const pin = art.querySelector(".pin.pending")?.getBoundingClientRect() ?? stage;
   const w = Math.min(320, stage.width - 16);
@@ -556,8 +559,8 @@ function observe() {
 function showError(box, e) {
   if (e?.code === "invalid_argument" || e?.code === "not_granted") { S.canWrite = false; paintReviews(); }
   const p = box.querySelector(".err");
-  p.textContent = e?.code === "quota_exceeded" ? "Хранилище заполнено, удалите старые комментарии." :
-    e?.code === "invalid_argument" ? "У вас доступ только на просмотр." : "Не сохранилось, попробуйте ещё раз.";
+  p.textContent = e?.code === "quota_exceeded" ? "Storage is full; delete old comments." :
+    e?.code === "invalid_argument" ? "You can only view this board." : "Not saved, try again.";
   p.hidden = false;
 }
 
@@ -592,7 +595,7 @@ main.addEventListener("click", async (e) => {
   const del = e.target.closest("[data-del]");
   if (del) {
     // No confirm() in the viewer: the first click arms, the second deletes.
-    if (!del.classList.contains("armed")) { del.classList.add("armed"); del.textContent = "Точно удалить?"; return; }
+    if (!del.classList.contains("armed")) { del.classList.add("armed"); del.textContent = "Delete for sure?"; return; }
     try { await S.db.collection("comments").doc(del.dataset.del).delete(); } catch (err) { showError(box, err); }
   }
 });
@@ -687,9 +690,9 @@ async function connect() {
   S.isEditor = (await user?.canEdit()) ?? false;
   S.myColor = (await user?.me())?.color ?? "";
   const fresh = new Set();
-  const timer = setTimeout(() => { sync.textContent = "Не удаётся получить отметки, показанное может быть неактуальным."; sync.hidden = false; }, 10000);
+  const timer = setTimeout(() => { sync.textContent = "Cannot load votes; what you see may be out of date."; sync.hidden = false; }, 10000);
   const loaded = (key, m) => { if (!m.fromCache) fresh.add(key); if (fresh.size === 2) { clearTimeout(timer); sync.hidden = true; } };
-  const failed = () => { clearTimeout(timer); sync.textContent = "Отметки и комментарии сейчас недоступны."; sync.hidden = false; };
+  const failed = () => { clearTimeout(timer); sync.textContent = "Votes and comments are unavailable right now."; sync.hidden = false; };
   db.collection("decisions").onSnapshot((snap) => {
     S.decisions = Object.fromEntries(snap.docs.map((d) => [d.id, d.data()]));
     loaded("d", snap.metadata); onData();
@@ -700,14 +703,14 @@ async function connect() {
     S.comments = by;
     loaded("c", snap.metadata); onData();
   }, failed);
-  // «Готово» tells the agent the review is finished; the user still says so in the chat.
+  // Done tells the agent the review is finished; the user still says so in the chat.
   const doneBtn = document.getElementById("done");
   document.getElementById("done-row").hidden = false;
   db.collection("state").onSnapshot((snap) => {
     const done = snap.docs.find((d) => d.id === "done");
     doneBtn.setAttribute("aria-pressed", String(!!done));
-    doneBtn.textContent = done ? "Готово ✓" : "Готово";
-    document.getElementById("done-note").textContent = done ? `Отмечено ${when(done.data().at)}. Повторный клик снимает отметку.` : "Нажмите, когда разберёте все карточки.";
+    doneBtn.textContent = done ? "Done ✓" : "Done";
+    document.getElementById("done-note").textContent = done ? `Marked ${when(done.data().at)}. Click again to clear.` : "Press when you have gone through every card.";
   }, failed);
   doneBtn.onclick = async () => {
     const ref = db.collection("state").doc("done");
