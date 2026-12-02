@@ -1,10 +1,13 @@
-# Tests on every push and pull request, in the same compose stack as locally.
+# Tests on every push and pull request, in the same compose stack as locally. Every green push to main
+# is a release v0.YYMMDD.N (the scheme of node-ctl; .github/release-version.sh): the image on ghcr.io,
+# the version stamped into both plugin manifests (a commit on main), the tag, a GitHub Release and,
+# after approval in the `production` environment, the public board server. That environment holds
+# CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID (secrets) and WORKER_DOMAIN (variable).
 name: CI
 on:
   push:
-    branches: [main]
+    branches: [main] # not tags: the release job pushes its own, and they need no second run
   pull_request:
-  workflow_call:
 permissions:
   contents: read
 jobs:
@@ -20,5 +23,95 @@ jobs:
           test "$(v .claude-plugin/plugin.json)" = "$(v .codex-plugin/plugin.json)"
       - name: Build the image
         run: docker compose build board
-      - name: Tests (CLI, board, Worker under wrangler)
+      - name: Tests (CLI, board, Worker under wrangler, release version)
         run: docker compose run --rm -T board sh -c 'node --test server/*.test.mjs worker/*.test.mjs'
+
+  release:
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # the version commit, the tag and the release
+      packages: write
+    # One release at a time, so two pushes in a row number one after the other.
+    concurrency:
+      group: release
+      cancel-in-progress: false
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Version
+        id: version
+        run: |
+          day=$(date -u +%y%m%d)
+          # the remote's tags, not the clone's: a shallow checkout has none of them
+          v=$(git ls-remote --tags --refs origin "refs/tags/v0.$day.*" | sed 's|.*refs/tags/||' | .github/release-version.sh "$day")
+          echo "version=${v#v}" >> "$GITHUB_OUTPUT"
+          echo "$v"
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # arm64 too: most people run the plugin on Apple silicon. Before the tag, so a failed build leaves none.
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository }}:${{ steps.version.outputs.version }}
+            ghcr.io/${{ github.repository }}:latest
+      # Installed plugins pull the image named by their manifest's version, and Claude Code updates a
+      # plugin when that version changes, so the version lives in the manifests on main.
+      - name: Stamp the manifests, tag and push
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          for f in .claude-plugin/plugin.json .codex-plugin/plugin.json; do
+            sed -i "s/\"version\": *\"[^\"]*\"/\"version\": \"$VERSION\"/" "$f"
+            grep -q "\"version\": \"$VERSION\"" "$f"
+          done
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -qam "Release v$VERSION"
+          git tag "v$VERSION"
+          # Atomic and never --force: if main moved on meanwhile, nothing is pushed and the next push releases.
+          git push --atomic origin HEAD:refs/heads/main "refs/tags/v$VERSION"
+      - name: GitHub Release with generated notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: gh release create "v$VERSION" --verify-tag --title "v$VERSION" --generate-notes --latest
+
+  deploy:
+    needs: release
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Deploy the Worker
+        env:
+          RB_TAG: ${{ needs.release.outputs.version }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WORKER_DOMAIN: ${{ vars.WORKER_DOMAIN }}
+        run: |
+          set -- --config worker/wrangler.jsonc
+          # On its own domain the public server is not also served on workers.dev.
+          if [ -n "$WORKER_DOMAIN" ]; then
+            sed -i 's/"workers_dev": true/"workers_dev": false/' worker/wrangler.jsonc
+            set -- "$@" --domain "$WORKER_DOMAIN"
+          fi
+          docker compose run --rm -T board npx wrangler deploy "$@"

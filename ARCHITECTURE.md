@@ -23,7 +23,7 @@ review-board is a plugin for Claude Code and Codex. It has three parts: a skill,
 
 - Docker. The image (`mcr.microsoft.com/playwright` with wrangler) is published as `ghcr.io/pro100coder/review-board:<version>` and built locally when it cannot be pulled.
 - Cloudflare Workers, R2 and Durable Objects. The public instance is `review-board.pro100coder.dev`; anyone can deploy their own.
-- GitHub Actions: tests on push and PR; on a version tag, the image, a Release and the gated deploy of the public instance.
+- GitHub Actions: tests on push and PR; every green push to `main` is a release `v0.YYMMDD.N`: the image, the version in both manifests, a tag, a Release and the gated deploy of the public instance.
 - Claude Code and Codex CLIs, which install the plugin from this repo's marketplace manifests.
 
 ## Notable design decisions

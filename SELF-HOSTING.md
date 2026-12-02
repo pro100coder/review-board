@@ -92,7 +92,7 @@ The page template ships with the Worker, so board UI changes reach your boards o
 
 ## Deploy from a fork with GitHub Actions
 
-`.github/workflows/release.yml` deploys on every `v*` tag after approval in the `production` environment. In your fork, create that environment (Settings → Environments) with:
+`.github/workflows/ci.yml` releases every green push to `main` and deploys it after approval in the `production` environment. In your fork, create that environment (Settings → Environments) with:
 - secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`;
 - optionally a variable `WORKER_DOMAIN`, your custom domain (the workflow then turns `workers.dev` off).
 

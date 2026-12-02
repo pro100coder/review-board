@@ -68,7 +68,7 @@ The container sees only the git repository the command runs in, so review dirs l
 docker compose run --rm board sh -c 'node --test server/*.test.mjs worker/*.test.mjs'
 ```
 
-The tests run the Worker locally under wrangler (workerd simulates R2 and Durable Objects) and open real boards in Playwright. `server/` and `worker/` are mounted into the container, so edits apply on the next run. CI runs the same command on every push and pull request. A tag `v<version>` publishes the image to `ghcr.io/pro100coder/review-board`, creates a GitHub Release and deploys the public server after approval.
+The tests run the Worker locally under wrangler (workerd simulates R2 and Durable Objects) and open real boards in Playwright. `server/` and `worker/` are mounted into the container, so edits apply on the next run. CI runs the same command on every push and pull request. Every green push to `main` is a release `v0.YYMMDD.N` (the day, then a counter): it publishes the image to `ghcr.io/pro100coder/review-board`, writes the version into both plugin manifests, creates a GitHub Release and deploys the public server after approval.
 
 ## License
 
