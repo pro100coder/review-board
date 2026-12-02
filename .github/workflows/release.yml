@@ -1,0 +1,87 @@
+# A tag v<version> releases that version: tests, the image on ghcr.io, a GitHub Release and the
+# public board server. Deploy waits for approval in the `production` environment, which holds
+# CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID (secrets) and WORKER_DOMAIN (variable).
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        name: The tag matches both plugin manifests
+        run: |
+          v() { sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$1"; }
+          test "v$(v .claude-plugin/plugin.json)" = "$GITHUB_REF_NAME"
+          test "v$(v .codex-plugin/plugin.json)" = "$GITHUB_REF_NAME"
+          echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+  test:
+    uses: ./.github/workflows/ci.yml
+  image:
+    needs: [version, test]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      # arm64 too: most people run the plugin on Apple silicon.
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository }}:${{ needs.version.outputs.version }}
+            ghcr.io/${{ github.repository }}:latest
+  release:
+    needs: [version, image]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: GitHub Release with generated notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+  deploy:
+    needs: [version, image]
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Deploy the Worker
+        env:
+          RB_TAG: ${{ needs.version.outputs.version }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WORKER_DOMAIN: ${{ vars.WORKER_DOMAIN }}
+        run: |
+          set -- --config worker/wrangler.jsonc
+          # On its own domain the public server is not also served on workers.dev.
+          if [ -n "$WORKER_DOMAIN" ]; then
+            sed -i 's/"workers_dev": true/"workers_dev": false/' worker/wrangler.jsonc
+            set -- "$@" --domain "$WORKER_DOMAIN"
+          fi
+          docker compose run --rm -T board npx wrangler deploy "$@"

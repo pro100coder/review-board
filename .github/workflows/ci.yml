@@ -1,0 +1,24 @@
+# Tests on every push and pull request, in the same compose stack as locally.
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lint workflows
+        run: docker compose run --rm -T actionlint
+      - name: Claude Code and Codex manifests carry the same version
+        run: |
+          v() { sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$1"; }
+          test "$(v .claude-plugin/plugin.json)" = "$(v .codex-plugin/plugin.json)"
+      - name: Build the image
+        run: docker compose build board
+      - name: Tests (CLI, board, Worker under wrangler)
+        run: docker compose run --rm -T board sh -c 'node --test server/*.test.mjs worker/*.test.mjs'

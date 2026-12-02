@@ -44,3 +44,10 @@ services:
       - ${REVIEW_ROOT:-.}:/work
     extra_hosts:
       - "host.docker.internal:host-gateway"
+  # Lints .github/workflows (and the shell in them): docker compose run --rm actionlint
+  actionlint:
+    image: rhysd/actionlint:1.7.7
+    profiles: ["tools"]
+    working_dir: /repo
+    volumes:
+      - .:/repo:ro
