@@ -14,7 +14,7 @@ const SEVERITIES = ["high", "medium", "low"];
 // Chromium canvases stop at 32767px a side; taller shots are cut there.
 const MAX_H = 32000;
 const pngSize = (buf) => ({ w: buf.readUInt32BE(16), h: buf.readUInt32BE(20) });
-const readJson = async (file) => JSON.parse(await readFile(file, "utf8"));
+export const readJson = async (file) => JSON.parse(await readFile(file, "utf8"));
 
 // Review dirs must sit under root: it is the only host folder the container sees.
 export function inRoot(root, dir) {

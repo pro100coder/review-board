@@ -40,11 +40,12 @@ const client = (base, ip = "203.0.113.1") => {
 			body: body === undefined || body instanceof Uint8Array || typeof body === "string" ? body : JSON.stringify(body),
 			headers: { "cf-connecting-ip": ip, ...(auth && { authorization: `Bearer ${auth}` }) },
 		});
+	const create = (auth) => call("/api/boards", { method: "POST", auth });
 	return {
 		call,
-		create: (auth) => call("/api/boards", { method: "POST", auth }),
+		create,
 		async board(auth) {
-			const r = await call("/api/boards", { method: "POST", auth });
+			const r = await create(auth);
 			assert.equal(r.status, 200, await r.clone().text());
 			return r.json();
 		},

@@ -7,9 +7,9 @@
 // one by default) and REVIEW_BOARD_TOKEN (optional: a server's admin token, which skips its public limits).
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { buildBoard, getDecisions, initBoard, inRoot } from "./board.mjs";
+import { buildBoard, getDecisions, initBoard, inRoot, readJson } from "./board.mjs";
 
-export const PUBLIC_URL = "https://review-board.pro100coder.dev";
+const PUBLIC_URL = "https://review-board.pro100coder.dev";
 const USAGE = "usage: init <review_dir> <title> '<groups json>' | build|decisions <review_dir>";
 
 async function call(cfg, method, p, { body, auth } = {}) {
@@ -41,20 +41,20 @@ async function newBoard(cfg, file, board) {
 // Images first, the data last: the published page never points at images not uploaded yet.
 async function upload(cfg, dir, { id, key }) {
 	const out = path.join(dir, "out");
-	for (const f of await readdir(path.join(out, "img"))) await call(cfg, "PUT", `/${id}/img/${f}`, { body: await readFile(path.join(out, "img", f)), auth: key });
+	const imgs = await readdir(path.join(out, "img"));
+	await Promise.all(imgs.map(async (f) => call(cfg, "PUT", `/${id}/img/${f}`, { body: await readFile(path.join(out, "img", f)), auth: key })));
 	return call(cfg, "PUT", `/${id}/board.json`, { body: await readFile(path.join(out, "board.json")), auth: key });
 }
 
 async function publish(cfg, dir) {
 	const file = path.join(dir, "board.json");
-	const board = JSON.parse(await readFile(file, "utf8"));
-	if (!board.key) return { board, ...(await upload(cfg, dir, await newBoard(cfg, file, board))) };
+	const board = await readJson(file);
 	try {
-		return { board, ...(await upload(cfg, dir, board)) };
+		if (board.key) return { board, ...(await upload(cfg, dir, board)) };
 	} catch (e) {
 		if (e.status !== 404) throw e;
-		return { board, ...(await upload(cfg, dir, await newBoard(cfg, file, board))) };
 	}
+	return { board, ...(await upload(cfg, dir, await newBoard(cfg, file, board))) };
 }
 
 export async function run([cmd, reviewDir, title, groups], { root = process.env.REVIEW_BOARD_ROOT, url = process.env.REVIEW_BOARD_URL, token = process.env.REVIEW_BOARD_TOKEN } = {}) {
@@ -76,7 +76,7 @@ export async function run([cmd, reviewDir, title, groups], { root = process.env.
 			return ok({ url: `${cfg.url}/b/${board.id}/`, expires, ...r });
 		}
 		if (cmd !== "decisions") throw new Error(USAGE);
-		const { id, key } = JSON.parse(await readFile(path.join(dir, "board.json"), "utf8"));
+		const { id, key } = await readJson(path.join(dir, "board.json"));
 		if (!key) throw new Error("board not built yet: run build");
 		return ok(await getDecisions(dir, await call(cfg, "GET", `/${id}`, { auth: key })));
 	} catch (e) {

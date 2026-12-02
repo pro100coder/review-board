@@ -1,10 +1,10 @@
 // .github/release-version.sh: the number of the next release, v0.YYMMDD.N, from the existing tags.
-// The repo root is mounted at /work in the board service (REVIEW_ROOT defaults to the repo).
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import test from "node:test";
 
-const next = (day, tags) => execFileSync("bash", ["/work/.github/release-version.sh", day], { input: tags.join("\n") }).toString().trim();
+const script = new URL("../.github/release-version.sh", import.meta.url).pathname;
+const next = (day, tags) => execFileSync("bash", [script, day], { input: tags.join("\n") }).toString().trim();
 
 test("the first release of a day is .1", () => {
 	assert.equal(next("261202", []), "v0.261202.1");

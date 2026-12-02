@@ -62,6 +62,9 @@ jobs:
           context: .
           platforms: linux/amd64,linux/arm64
           push: true
+          # The image is only dependencies: with package.json unchanged a release is a cache hit.
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
           tags: |
             ghcr.io/${{ github.repository }}:${{ steps.version.outputs.version }}
             ghcr.io/${{ github.repository }}:latest
@@ -112,6 +115,7 @@ jobs:
           # On its own domain the public server is not also served on workers.dev.
           if [ -n "$WORKER_DOMAIN" ]; then
             sed -i 's/"workers_dev": true/"workers_dev": false/' worker/wrangler.jsonc
+            grep -q '"workers_dev": false' worker/wrangler.jsonc
             set -- "$@" --domain "$WORKER_DOMAIN"
           fi
           docker compose run --rm -T board npx wrangler deploy "$@"

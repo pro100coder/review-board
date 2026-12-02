@@ -39,6 +39,8 @@ services:
       WRANGLER_SEND_METRICS: "false"
     volumes:
       - ./server:/opt/rb/server:ro
+      # For server/release-version.test.mjs, whatever REVIEW_ROOT points at.
+      - ./.github:/opt/rb/.github:ro
       # Writable: wrangler keeps its bundle in worker/.wrangler (gitignored).
       - ./worker:/opt/rb/worker
       - ${REVIEW_ROOT:-.}:/work

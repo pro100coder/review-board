@@ -1,6 +1,6 @@
 // The board page from its data. One function for the local preview (board.mjs) and the Worker, so
 // what the agent previews is what the owner gets.
-export const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 
 // `head` is extra markup for <head> (the Worker's shim). The data goes in before the title, and
 // both through functions, so neither "$&" nor a placeholder inside the data is ever expanded.

@@ -25,13 +25,18 @@ const MAX_BODY = 1_000_000;
 const ID = "[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}";
 const IMG = "img/[A-Za-z0-9_.-]+\\.webp";
 const KEY = /^[a-z0-9-]{1,100}$/;
+const IMG_RE = new RegExp(`^${IMG}$`);
+const AGENT_PATH = new RegExp(`^/api/boards/(${ID})(?:/(${IMG}|board\\.json))?$`);
+const ADMIN_BOARD_PATH = new RegExp(`^/api/admin/boards/(${ID})$`);
+const OWNER_PATH = new RegExp(`^/b/(${ID})/(.*)$`);
 
 const json = (body, status = 200) => Response.json(body, { status });
 const fail = (status, error) => Object.assign(new Error(error), { status });
 const notFound = () => json({ error: "not found" }, 404);
 const enc = new TextEncoder();
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
-const sha256 = async (s) => hex(await crypto.subtle.digest("SHA-256", enc.encode(s)));
+const digest = (s) => crypto.subtle.digest("SHA-256", enc.encode(s));
+const sha256 = async (s) => hex(await digest(s));
 const bearer = (req) => req.headers.get("authorization")?.match(/^Bearer (.+)$/)?.[1] ?? "";
 const days = (env) => Number(env.RETENTION_DAYS ?? 90);
 
@@ -115,7 +120,7 @@ export class Limiter extends DurableObject {
 // Hashing first gives timingSafeEqual equal-length inputs whatever the header holds.
 async function isAdmin(req, env) {
 	if (!env.API_TOKEN) return false;
-	const [a, b] = await Promise.all([bearer(req), env.API_TOKEN].map((s) => crypto.subtle.digest("SHA-256", enc.encode(s))));
+	const [a, b] = await Promise.all([bearer(req), env.API_TOKEN].map(digest));
 	return crypto.subtle.timingSafeEqual(a, b);
 }
 
@@ -142,16 +147,20 @@ function cleanBoard(d) {
 		return v;
 	};
 	const img = (v, name) => {
-		if (typeof v !== "string" || !new RegExp(`^${IMG}$`).test(v)) throw fail(400, `${name}: expected img/<name>.webp`);
+		if (typeof v !== "string" || !IMG_RE.test(v)) throw fail(400, `${name}: expected img/<name>.webp`);
+		return v;
+	};
+	const key = (v, name) => {
+		if (typeof v !== "string" || !KEY.test(v)) throw fail(400, `${name}: expected a-z, 0-9, - (up to 100 characters)`);
 		return v;
 	};
 	if (!d || typeof d !== "object" || Array.isArray(d)) throw fail(400, "board: expected an object");
 	const entries = d.groups && typeof d.groups === "object" && !Array.isArray(d.groups) ? Object.entries(d.groups) : [];
 	if (!entries.length || entries.length > 100) throw fail(400, "groups: expected 1–100 groups");
-	const groups = Object.fromEntries(entries.map(([k, v]) => [KEY.test(k) ? k : text(null, 0, `group ${k}`), text(v, 200, `group ${k}`)]));
+	const groups = Object.fromEntries(entries.map(([k, v]) => [key(k, `group ${k}`), text(v, 200, `group ${k}`)]));
 	if (!Array.isArray(d.items) || d.items.length > 1000) throw fail(400, "items: expected up to 1000 items");
 	const items = d.items.map((it, i) => {
-		const id = typeof it?.id === "string" && KEY.test(it.id) ? it.id : text(null, 0, `item ${i}: id`);
+		const id = key(it?.id, `item ${i}: id`);
 		if (!Object.hasOwn(groups, it.group)) throw fail(400, `${id}: group ${it.group} is not in groups`);
 		const out = { id, group: it.group, kind: it.kind };
 		for (const [f, max] of [["element", 500], ["problem", 5000], ["change", 5000], ["page", 200], ["route", 500], ["severity", 20], ["viewport", 50], ["proto", 500]])
@@ -168,15 +177,17 @@ function cleanBoard(d) {
 }
 
 const board = (env, id) => env.BOARD.get(env.BOARD.idFromName(id));
-const limiter = (env, req) => env.LIMITER.get(env.LIMITER.idFromName(req.headers.get("cf-connecting-ip") ?? "unknown"));
+const limiter = (env, ip) => env.LIMITER.get(env.LIMITER.idFromName(ip));
+const clientIp = (req) => req.headers.get("cf-connecting-ip") ?? "unknown";
+const blocked = () => json({ error: "uploads from this address are blocked" }, 403);
 
 async function createBoard(req, env) {
 	if (!(await isAdmin(req, env))) {
 		// A token that is sent is meant as admin: say it is wrong instead of quietly applying limits.
 		if (bearer(req)) return json({ error: "wrong admin token" }, 401);
 		if (env.PUBLIC_UPLOADS === "false") return json({ error: "public uploads are off on this server; publish to your own (SELF-HOSTING.md)" }, 403);
-		const ip = limiter(env, req);
-		if (await ip.banned()) return json({ error: "uploads from this address are blocked" }, 403);
+		const ip = limiter(env, clientIp(req));
+		if (await ip.banned()) return blocked();
 		const limit = Number(env.CREATE_LIMIT_PER_HOUR ?? 20);
 		if (!(await ip.hit(limit))) return json({ error: `at most ${limit} boards per hour from one address` }, 429);
 	}
@@ -187,7 +198,7 @@ async function createBoard(req, env) {
 
 async function agentApi(req, env, path) {
 	if (path === "/api/boards" && req.method === "POST") return createBoard(req, env);
-	const m = path.match(new RegExp(`^/api/boards/(${ID})(?:/(${IMG}|board\\.json))?$`));
+	const m = path.match(AGENT_PATH);
 	if (!m) return notFound();
 	const [, id, file] = m;
 	const stub = board(env, id);
@@ -199,7 +210,7 @@ async function agentApi(req, env, path) {
 		return json({ ok: true });
 	}
 	if (req.method !== "PUT" || !file) return notFound();
-	if (await limiter(env, req).banned()) return json({ error: "uploads from this address are blocked" }, 403);
+	if (await limiter(env, clientIp(req)).banned()) return blocked();
 	if (file === "board.json") {
 		await env.BOARDS.put(`${id}/board.json`, JSON.stringify(cleanBoard(await readJson(req))));
 		return json({ ok: true, expires: await stub.keep(days(env)) });
@@ -217,14 +228,14 @@ async function agentApi(req, env, path) {
 
 async function adminApi(req, env, path) {
 	if (!(await isAdmin(req, env))) return json({ error: "unauthorized" }, 401);
-	const del = path.match(new RegExp(`^/api/admin/boards/(${ID})$`));
+	const del = path.match(ADMIN_BOARD_PATH);
 	if (del && req.method === "DELETE") {
 		await board(env, del[1]).purge();
 		return json({ ok: true });
 	}
 	const ban = path.match(/^\/api\/admin\/bans\/([0-9a-fA-F.:]{2,45})$/);
 	if (ban && ["PUT", "DELETE"].includes(req.method)) {
-		await env.LIMITER.get(env.LIMITER.idFromName(ban[1])).ban(req.method === "PUT");
+		await limiter(env, ban[1]).ban(req.method === "PUT");
 		return json({ ok: true });
 	}
 	return notFound();
@@ -244,11 +255,11 @@ async function page(env, id) {
 }
 
 async function ownerApi(req, env, path) {
-	const m = path.match(/^\/b\/([^/]+)\/(.*)$/);
-	if (!m || !new RegExp(`^${ID}$`).test(m[1])) return notFound();
+	const m = path.match(OWNER_PATH);
+	if (!m) return notFound();
 	const [, id, rest] = m;
 	if (req.method === "GET" && !rest) return page(env, id);
-	if (req.method === "GET" && new RegExp(`^${IMG}$`).test(rest)) {
+	if (req.method === "GET" && IMG_RE.test(rest)) {
 		const obj = await env.BOARDS.get(`${id}/${rest}`);
 		return obj ? new Response(obj.body, { headers: { ...PRIVATE, "content-type": "image/webp" } }) : notFound();
 	}
