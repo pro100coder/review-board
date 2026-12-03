@@ -18,14 +18,16 @@
 		const snap = { docs: docs.map(({ id, data }) => ({ id, data: () => data })), metadata: { fromCache: false } };
 		for (const l of listeners[name] ?? []) l.next(snap);
 	};
+	// Writes resolve only after the listeners have the new state: the board reads it right away
+	// (a decision moves on to the next card only once it is recorded).
 	const coll = (name) => ({
 		// The server always returns documents ordered by `at`, the only order the board asks for.
 		orderBy: () => coll(name),
 		doc: (id) => ({
-			set: async (d) => { await api(`${name}/${encodeURIComponent(id)}`, "PUT", d); emit(name); },
-			delete: async () => { await api(`${name}/${encodeURIComponent(id)}`, "DELETE"); emit(name); },
+			set: async (d) => { await api(`${name}/${encodeURIComponent(id)}`, "PUT", d); await emit(name); },
+			delete: async () => { await api(`${name}/${encodeURIComponent(id)}`, "DELETE"); await emit(name); },
 		}),
-		add: async (d) => { const r = await api(name, "POST", d); emit(name); return r; },
+		add: async (d) => { const r = await api(name, "POST", d); await emit(name); return r; },
 		onSnapshot: (next, fail) => { (listeners[name] ??= []).push({ next, fail }); emit(name); return () => {}; },
 	});
 	// One local voter: the board's owner.
