@@ -59,7 +59,7 @@ Done when: `build` returns a url. A rebuild keeps the same url and moves `expire
 
 ## 4. Gate
 
-Give the user the link, the item count, and how to decide: on each card Apply / Skip / Discuss, comments, and Mark to circle or point at spots on Before and After; every mark gets its own number and must have a comment before it is saved; Previous / Next in the corner (or K / J) step from card to card; Done at the top when finished. Also tell them the date from `expires`: the server deletes the board and its votes then (90 days after the last build), so the decisions must be read before it. The link is the only key to the board: anyone who has it can vote, so send it only to the user. Then stop. The next step starts only when the user says they have filled it in.
+Give the user the link, the item count, and how to decide: on each card Apply / Skip / Discuss, comments, and Mark to circle or point at spots on Before and After; every mark gets its own number and must have a comment before it is saved; Previous / Next in the bottom bar (or K / J) step from card to card, and A / S / D apply, skip or discuss the card on screen; Finish review at the top when finished. Past reviews at the top lists the boards they opened in this browser. Also tell them the date from `expires`: the server deletes the board and its votes then (90 days after the last build), so the decisions must be read before it. The link is the only key to the board: anyone who has it can vote, so send it only to the user. Then stop. The next step starts only when the user says they have filled it in.
 
 ## 5. Read decisions
 

@@ -16,7 +16,7 @@ It is a plugin for **Claude Code** and **Codex**. It works for UI and visual des
 ![Going through a board: dragging the slider, a numbered mark with a comment, Apply and Discuss, then Done](docs/assets/demo.gif)
 
 1. **Propose.** The agent screenshots the current state, builds a prototype of each change in the same frame, and publishes a board. You get a link.
-2. **Decide.** Open the link on any device. For each card, choose Apply / Skip / Discuss, comment, or draw numbered marks on Before and After. Press Done.
+2. **Decide.** Open the link on any device. For each card, choose Apply / Skip / Discuss, comment, or draw numbered marks on Before and After. Press Finish review.
 3. **Apply.** Say "done" in the chat. The agent reads your decisions back, asks about the cards you marked Discuss, and implements only the approved ones.
 
 ## Quick start

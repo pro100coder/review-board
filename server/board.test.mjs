@@ -125,6 +125,8 @@ assert.match(state.off, /at the agent's link/, "opened as a local file, the page
 // Stepping through proposals: buttons and J/K scroll to the next or previous card.
 const topOf = (id) => page.locator(`#${id}`).evaluate((a) => Math.round(a.getBoundingClientRect().top));
 const pos = () => page.locator("#pos").textContent();
+// A card reached by stepping sits at the top of the screen, just under the sticky top bar.
+const atTop = (top) => top >= 0 && top < 100;
 // A real pointer click: Playwright's locator.click() first "scrolls" a position:fixed target
 // into view, which jumps the page to its end.
 const next = async () => {
@@ -134,24 +136,26 @@ const next = async () => {
 await page.setViewportSize({ width: 1280, height: 500 });
 await page.evaluate(() => scrollTo(0, 0));
 await page.waitForTimeout(200);
-assert.equal(await pos(), "0 / 3", "above the first card nothing is current");
+assert.ok((await topOf("ui-grow")) > 100, "the page opens with the first card below the intro");
+assert.equal(await pos(), "1 / 3", "the first card on screen is current, the counter never reads 0");
 await next();
 await page.waitForTimeout(600);
-assert.ok(Math.abs(await topOf("ui-grow")) < 40, "Next goes to the first card");
+assert.ok(atTop(await topOf("ui-grow")), "Next first brings a card that is only peeking to the top");
 assert.equal(await pos(), "1 / 3");
 await next();
 await page.waitForTimeout(600);
-assert.ok(Math.abs(await topOf("ui-same")) < 40, "Next goes to the second card");
+assert.ok(atTop(await topOf("ui-same")), "Next goes to the second card");
 assert.equal(await pos(), "2 / 3");
 await page.keyboard.press("k");
 await page.waitForTimeout(600);
-assert.ok(Math.abs(await topOf("ui-grow")) < 40, "K goes back");
+assert.ok(atTop(await topOf("ui-grow")), "K goes back");
 await page.keyboard.press("j");
 await page.waitForTimeout(600);
-assert.ok(Math.abs(await topOf("ui-same")) < 40, "J goes forward");
+assert.ok(atTop(await topOf("ui-same")), "J goes forward");
 // Phone width: two-column blocks collapse to one.
 await page.setViewportSize({ width: 390, height: 844 });
-assert.deepEqual(await page.evaluate(() => [".notes", ".review"].map((s) => getComputedStyle(document.querySelector(s)).gridTemplateColumns.split(" ").length)), [1, 1], "one column on a phone");
+// The card runs edge to edge on a phone, so the comparison gets the whole width.
+assert.equal(await page.locator("#ui-grow").evaluate((a) => Math.round(a.getBoundingClientRect().width) - innerWidth), 0, "full-width card on a phone");
 assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, "no sideways scroll on a phone");
 await page.setViewportSize({ width: 1280, height: 900 });
 
@@ -304,6 +308,87 @@ const red = await viewer.evaluate(async (src) => {
 	return [r, gg, b];
 }, `data:image/png;base64,${(await readFile(path.join(dir, "marks", "ui-same-before.png"))).toString("base64")}`);
 assert.ok(red[0] > 200 && red[1] < 80, `the point mark is drawn where it was placed, got rgb(${red})`);
+
+// Deciding without scrolling to the card's end: A/S/D (any keyboard layout) decide on the current
+// card and move on; the step bar's buttons decide on the current card and stay.
+const decided = () => viewer.evaluate(() => Object.fromEntries([...window.__store.decisions].map(([id, d]) => [id, d.status])));
+const keyFor = (key) => viewer.evaluate((key) => document.body.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })), key);
+await viewer.locator("#ui-grow").evaluate((a) => a.scrollIntoView({ block: "start" }));
+await viewer.waitForTimeout(300);
+assert.equal(await viewer.locator("#pos").textContent(), "1 / 3");
+await viewer.keyboard.press("a");
+await viewer.waitForTimeout(600);
+assert.deepEqual(await decided(), { "ui-grow": "yes" }, "A applies the current card");
+assert.equal(await viewer.locator("#pos").textContent(), "2 / 3", "and moves to the next one");
+await keyFor("ы");
+await viewer.waitForTimeout(600);
+assert.deepEqual(await decided(), { "ui-grow": "yes", "ui-same": "no" }, "the Russian layout's S skips");
+const barDiscuss = viewer.locator('.stepper [data-bv="discuss"]');
+const bd = await barDiscuss.boundingBox();
+await viewer.mouse.click(bd.x + bd.width / 2, bd.y + bd.height / 2);
+await viewer.waitForTimeout(300);
+assert.equal((await decided())["copy-cta"], "discuss", "the step bar decides on the card on screen");
+assert.equal(await barDiscuss.getAttribute("aria-pressed"), "true", "and shows that card's decision");
+
+// A decision clicked in a card's header or in the step bar moves on to the next card, like the keys;
+// clicking the chosen one again clears it and stays.
+const topIn = (id) => viewer.locator(`#${id}`).evaluate((a) => Math.round(a.getBoundingClientRect().top));
+const showGrow = async () => {
+	await viewer.locator("#ui-grow").evaluate((a) => a.scrollIntoView({ block: "start" }));
+	await viewer.waitForTimeout(300);
+};
+await showGrow();
+await viewer.locator('#ui-grow .dec button[data-v="discuss"]').click();
+await viewer.waitForTimeout(600);
+assert.equal((await decided())["ui-grow"], "discuss");
+assert.ok(atTop(await topIn("ui-same")), "a header decision scrolls to the next card");
+await showGrow();
+await viewer.locator('#ui-grow .dec button[data-v="discuss"]').click();
+await viewer.waitForTimeout(600);
+assert.equal((await decided())["ui-grow"], undefined, "clicking the chosen decision clears it");
+assert.ok(atTop(await topIn("ui-grow")), "and stays on the card");
+const barYes = await viewer.locator('.stepper [data-bv="yes"]').boundingBox();
+await viewer.mouse.click(barYes.x + barYes.width / 2, barYes.y + barYes.height / 2);
+await viewer.waitForTimeout(600);
+assert.equal((await decided())["ui-grow"], "yes");
+assert.ok(atTop(await topIn("ui-same")), "a step-bar decision scrolls to the next card");
+
+// Past reviews: the board opened with votes is listed in this browser with its progress and the
+// server's deletion date; a board the server deleted has no link; Forget drops a row.
+const gone = "https://boards.example/b/old/";
+await viewer.evaluate((gone) => {
+	const all = JSON.parse(localStorage.getItem("rb:boards")) ?? {};
+	all[gone] = { title: "Old <b>board</b>", items: 4, yes: 1, no: 0, discuss: 0, done: null, seen: 1, expires: "2001-01-01T00:00:00.000Z" };
+	localStorage.setItem("rb:boards", JSON.stringify(all));
+}, gone);
+await viewer.locator('[data-act="history"]:visible').first().click();
+const rows = viewer.locator("#history .h-row");
+assert.equal(await rows.count(), 2);
+assert.match(await rows.nth(0).textContent(), /Self <\/script> \$& \/\*BOARD\*\/\{\} test[\s\S]*Open now[\s\S]*3 of 3 decided/, "this board first, as text, with its progress");
+assert.equal(await rows.nth(1).locator("a").count(), 0, "no link to a deleted board");
+assert.match(await rows.nth(1).textContent(), /Old <b>board<\/b>[\s\S]*Deleted by the server/);
+await rows.nth(1).locator("[data-forget]").click();
+assert.deepEqual(await viewer.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("rb:boards")))), [viewer.url().split("#")[0]], "Forget removes the row from this browser");
+await viewer.keyboard.press("Escape");
+
+// Theme: Auto → Light → Dark → Auto, kept in this browser and applied on the next visit.
+const theme = () => viewer.evaluate(() => document.documentElement.dataset.theme ?? "auto");
+const toggle = viewer.locator('[data-act="theme"]:visible').first();
+await toggle.click();
+assert.equal(await theme(), "light");
+await toggle.click();
+assert.equal(await theme(), "dark");
+assert.equal(await viewer.evaluate(() => localStorage.getItem("rb:theme")), '"dark"', "the choice is kept in this browser");
+// The next visit, in a fresh page: reloading right after the click races Chromium's storage flush.
+const visit = await browser.newPage();
+await visit.addInitScript(() => localStorage.setItem("rb:theme", '"dark"'));
+await visit.goto(viewer.url());
+assert.equal(await visit.evaluate(() => document.documentElement.dataset.theme), "dark", "a kept choice applies on the next visit");
+assert.match(await visit.locator('[data-act="theme"]:visible').first().textContent(), /Dark/);
+await visit.close();
+await toggle.click();
+assert.equal(await theme(), "auto", "Auto follows the system again");
+assert.deepEqual(viewerErrors, []);
 
 await browser.close();
 console.log("review-board selftest: ok");

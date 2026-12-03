@@ -10,10 +10,12 @@ review-board is a plugin for Claude Code and Codex. It has three parts: a skill,
   - `cli.mjs` holds the commands and talks to the board server;
   - `board.mjs` validates the manifests in a review dir, encodes the shots to WebP and draws marks;
   - `render.mjs` and `board.template.html` make the page, used both for the local preview and by the Worker;
+    the page also keeps the reader's theme and a list of past reviews in the browser's localStorage;
   - `shim.js` connects the page to the server's vote API.
 - `worker/` is the board server, a Cloudflare Worker:
   - it creates boards and checks their keys;
   - it renders each page from the board's JSON and serves its images from R2;
+  - it adds the board's deletion date (`expires`) to the stored JSON, so the page can show it;
   - it keeps the votes in one `Board` Durable Object per board;
   - it counts board creations and bans in one `Limiter` Durable Object per client address.
 
@@ -34,3 +36,4 @@ review-board is a plugin for Claude Code and Codex. It has three parts: a skill,
 - [ADR-0004](docs/adr/0004-review-board-uuid-links-and-retention.md): boards live at a UUID link and are deleted 90 days after their last build.
 - [ADR-0005](docs/adr/0005-review-board-own-repository.md): review-board lives in its own repository, which is also its marketplace.
 - [ADR-0006](docs/adr/0006-public-board-service.md): a public board service with per-board keys, server-rendered pages, limits, and one mounted project folder.
+- [ADR-0007](docs/adr/0007-past-reviews-in-the-browser.md): past reviews are listed from the browser's localStorage, and the Worker puts the deletion date into the page data.

@@ -56,7 +56,7 @@ try {
 	await rec.goto(board);
 	await rec.locator('#home-hero .dec button[data-v="yes"]').waitFor();
 	await pause(800);
-	await rec.locator("#home-hero").evaluate((a) => scrollTo({ top: a.getBoundingClientRect().top + scrollY - 24, behavior: "smooth" }));
+	await rec.locator("#home-hero").evaluate((a) => scrollTo({ top: a.getBoundingClientRect().top + scrollY - 72, behavior: "smooth" }));
 	await pause(900);
 	// Drag the slider across the hero: unchanged pixels stay put, only the change moves.
 	const box = await rec.locator("#home-hero .compare").boundingBox();
@@ -99,7 +99,7 @@ try {
 	await page.goto(board);
 	await page.locator('#home-hero .dec button[aria-pressed="true"]').waitFor();
 	await page.locator('#home-hero .seg button[data-m="side"]').click();
-	await page.locator("#home-hero").evaluate((a) => scrollTo(0, a.getBoundingClientRect().top + scrollY - 24));
+	await page.locator("#home-hero").evaluate((a) => scrollTo(0, a.getBoundingClientRect().top + scrollY - 72));
 	await page.waitForTimeout(400);
 	await page.screenshot({ path: path.join(assets, "board.png") });
 	console.log("saved", path.join(assets, "board.png"), path.join(assets, "demo.webm"));

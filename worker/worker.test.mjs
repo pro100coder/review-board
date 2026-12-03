@@ -172,6 +172,15 @@ test("publishing sets the board to expire after the retention period", async () 
 	assert.ok(Date.parse(again.expires) > Date.parse(expires), "a rebuild moves the date forward");
 });
 
+test("the page carries the server's deletion date, for the owner's list of past reviews", async () => {
+	const b = await api.board();
+	await api.publish(b);
+	const { expires } = await (await api.publish(b, data({ expires: "2099-01-01T00:00:00.000Z" }))).json();
+	const html = await (await api.call(`/b/${b.id}/`)).text();
+	assert.ok(html.includes(`"expires":"${expires}"`), "the date of the latest publish, not one from the uploaded data");
+	assert.doesNotMatch(html, /2099-01-01/);
+});
+
 test("a board's key deletes the board before it expires", async () => {
 	const b = await api.board();
 	const other = await api.board();
