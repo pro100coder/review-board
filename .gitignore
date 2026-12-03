@@ -5,3 +5,4 @@ docs/assets/demo.webm
 
 # Review boards (proposals, board id and key)
 design/review-*/
+.claude/reports/
