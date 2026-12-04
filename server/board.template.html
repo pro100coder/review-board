@@ -370,11 +370,12 @@ article[data-dec="discuss"] .thread:not(:has(.comment)) .c-form { background: va
   section.page { gap: 8px }
   article.item { border-radius: 0; border-inline: 0 }
   .file-head { flex-wrap: wrap; border-radius: 0; padding: 10px 16px; row-gap: 8px }
-  /* The title takes the first line; route and severity share a quiet second line under it. */
-  .file-head h3 { flex: 1 1 calc(100% - 32px) }
-  .file-head .path { margin: -6px 0 0 24px }
-  .file-head .sev { margin-top: -6px }
-  .file-head h3 + .sev { margin-left: 24px }
+  /* The title and the decision pill share the first line; route and severity a quiet second line.
+     The ::after item is the line break: it takes a whole row, so flex order alone moves the route under. */
+  .file-head h3 { flex: 1 1 0 }
+  .file-head .pill { order: 1 }
+  .file-head::after { content: ""; order: 2; flex-basis: 100%; margin-top: -8px }
+  .file-head .path, .file-head .sev { order: 3; margin-top: -6px }
   .file-head h3 + .sev::before { display: none }
   .who { display: none }
   .dec-slot, .file-head > .st { display: none }

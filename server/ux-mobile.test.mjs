@@ -21,7 +21,7 @@ for (const [name, color] of [["before", "#c33"], ["after", "#3c3"]]) {
 const data = {
 	title: "Phone", lead: "", groups: { ui: "UI" },
 	items: [
-		{ id: "ui-a", group: "ui", kind: "image", page: "Home", route: "/", element: "Hero", problem: "p", change: "c", before: "before.png", after: "after.png", bw: 1600, bh: 400, aw: 1600, ah: 400, scale: 2 },
+		{ id: "ui-a", group: "ui", kind: "image", page: "Home", route: "/", element: "Hero", severity: "high", problem: "p", change: "c", before: "before.png", after: "after.png", bw: 1600, bh: 400, aw: 1600, ah: 400, scale: 2 },
 		{ id: "ui-b", group: "ui", kind: "image", page: "Home", route: "/", element: "Nav", problem: "p", change: "c", before: "before.png", after: "after.png", bw: 1600, bh: 400, aw: 1600, ah: 400, scale: 2 },
 	],
 };
@@ -70,6 +70,14 @@ const shown = (loc) => loc.evaluate((e) => getComputedStyle(e).display !== "none
 	await page.waitForTimeout(300);
 	assert.equal((await pill.textContent()).trim(), "Apply", "a vote from the docked bar shows on the card's pill");
 	assert.equal(await pill.getAttribute("data-st"), "yes");
+	// Head layout: the pill rides on the title's line, route and severity sit on the next line
+	// flush with the title (the status glyph is hidden on a phone, so nothing to indent past).
+	const box = (sel) => card.locator(sel).evaluate((e) => e.getBoundingClientRect().toJSON());
+	const [h3, pb, route, sev] = await Promise.all([box("h3"), box(".pill"), box(".path"), box(".sev")]);
+	assert.ok(pb.top < h3.bottom && pb.bottom > h3.top, "the pill shares the title's line");
+	assert.ok(route.top >= h3.bottom - 1, "the route sits under the title");
+	assert.equal(Math.round(route.left), Math.round(h3.left), "the route lines up with the title");
+	assert.ok(Math.abs(sev.top - route.top) < 4, "severity stays on the route's line");
 
 	// Toolbar: finger-sized segments, Mark as a named icon button, Before/After on the image itself.
 	const seg = card.locator(".toolbar .seg button");
