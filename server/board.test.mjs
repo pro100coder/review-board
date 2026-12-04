@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { chromium } from "playwright";
 import { buildBoard, getDecisions, initBoard } from "./board.mjs";
+import { renderBoard } from "./render.mjs";
 
 const here = path.dirname(new URL(import.meta.url).pathname);
 const dir = await mkdtemp(path.join(tmpdir(), "board-"));
@@ -158,6 +159,19 @@ await page.setViewportSize({ width: 390, height: 844 });
 assert.equal(await page.locator("#ui-grow").evaluate((a) => Math.round(a.getBoundingClientRect().width) - innerWidth), 0, "full-width card on a phone");
 assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, "no sideways scroll on a phone");
 await page.setViewportSize({ width: 1280, height: 900 });
+
+// A long card title (real boards name elements in full sentences) wraps instead of widening the
+// column: on the narrowest and a common phone, in the tablet layout and just above the two-column breakpoint.
+const longData = JSON.parse(uploaded);
+longData.items[0].element = "Первый экран доски: верхняя панель, боковой список карточек, шапка обзора и прогресс";
+await writeFile(path.join(dir, "out", "long.html"), renderBoard(await readFile(path.join(here, "board.template.html"), "utf8"), longData));
+const long = await browser.newPage();
+await long.goto(`file://${path.join(dir, "out", "long.html")}`);
+for (const width of [320, 390, 768, 1081]) {
+	await long.setViewportSize({ width, height: 900 });
+	assert.equal(await long.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, `no sideways scroll with a long card title at ${width}px`);
+}
+await long.close();
 
 await page.locator('#ui-grow .seg button[data-m="split"]').click();
 assert.equal(await page.locator("#ui-grow .stage").getAttribute("data-mode"), "split");
