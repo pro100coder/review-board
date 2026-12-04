@@ -151,6 +151,18 @@ h1 { font-size: 24px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.
 .stats b { color: var(--ink); font-weight: 600 }
 .sync { margin: 0; color: var(--talk) }
 .done-note { margin: 0; font-size: 12px; color: var(--muted) }
+.local-note { margin: 4px 0 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--head); color: var(--muted); font-size: 12px; max-width: 80ch }
+/* Finish with cards still open: a check under the button instead of finishing silently. */
+.acts { position: relative }
+.finish-pop { position: absolute; top: calc(100% + 8px); right: 0; z-index: 35; width: 320px; display: grid; gap: 10px; padding: 12px; border-radius: 6px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-up) }
+.finish-pop h2 { margin: 0; font-size: 14px; font-weight: 600 }
+.finish-pop ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-height: 200px; overflow: auto }
+.finish-pop li a { display: grid; grid-template-columns: 16px minmax(0, 1fr); align-items: center; gap: 8px; height: 28px; padding: 0 6px; border-radius: 6px; color: var(--ink); text-decoration: none }
+.finish-pop li a:hover { background: var(--hover) }
+.finish-pop li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.finish-pop .row { display: flex; gap: 8px; justify-content: flex-end }
+.btn.primary { background: var(--primary); border-color: rgb(31 35 40 / 15%); color: var(--on-primary); font-weight: 600 }
+.btn.primary:hover { background: var(--primary-hover) }
 .board { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px }
 section.page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px }
 .page-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px }
@@ -218,7 +230,14 @@ article[data-draw="1"] .shot img { outline: 2px dashed var(--link); outline-offs
 .pin.hot { transform: translate(-50%, -50%) scale(1.25) }
 .draw-hint { margin: 6px 0 0; font-size: 12px; color: var(--muted); text-align: center }
 article:not([data-draw="1"]) .draw-hint { display: none }
-.mark-form { position: absolute; z-index: 5; display: grid; gap: 8px; padding: 12px; border-radius: 6px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-up) }
+/* Under the shot, so it never covers the spot being described. */
+.mark-form { width: 100%; max-width: 560px; display: grid; gap: 8px; padding: 12px; border-radius: 6px; background: var(--surface); border: 1px solid var(--line) }
+/* Marking on Before or After alone: that shot at full width instead of the half-width side by side. */
+article[data-draw="1"] .stage:is([data-mode="before"], [data-mode="after"]) .compare { display: none }
+article[data-draw="1"] .stage:is([data-mode="before"], [data-mode="after"]) .sbs { display: grid; grid-template-columns: minmax(0, 1fr) !important; max-width: none !important }
+article[data-draw="1"] .stage[data-mode="before"] figure:has([data-side="after"]), article[data-draw="1"] .stage[data-mode="after"] figure:has([data-side="before"]) { display: none }
+article[data-draw="1"] .sbs .shot { justify-self: center }
+article[data-draw="1"] .cap { display: none }
 .mark-form label { font-size: 12px; font-weight: 600 }
 .mark-actions { display: flex; gap: 12px; align-items: center }
 textarea { resize: vertical; border: 1px solid var(--line); border-radius: 6px; padding: 5px 12px; font: 14px/20px var(--sans); background: var(--surface); color: var(--ink) }
@@ -254,6 +273,9 @@ textarea::placeholder { color: var(--faint) }
 .link-btn.armed { color: var(--no) }
 .c-form { display: flex; gap: 8px; align-items: flex-end; padding: 8px; background: var(--head) }
 .c-form textarea { flex: 1; min-width: 0; min-height: 32px }
+/* A card sent to Discuss asks for the reason until the first comment arrives. */
+article[data-dec="discuss"] .thread:not(:has(.comment)) { border-color: var(--talk-line); box-shadow: 0 0 0 3px var(--talk-soft) }
+article[data-dec="discuss"] .thread:not(:has(.comment)) .c-form { background: var(--talk-soft) }
 .err { margin: 8px 0 0; font-size: 12px; color: var(--no) }
 .off { margin: 0; color: var(--muted) }
 .empty { color: var(--muted); padding: 40px 0 }
@@ -368,7 +390,12 @@ textarea::placeholder { color: var(--faint) }
     <div class="acts">
       <button type="button" class="ghost wide-only" data-act="history">Past reviews</button>
       <button type="button" class="ghost wide-only" data-act="theme">Theme: <b>Auto</b></button>
-      <button class="btn" id="done" type="button" aria-pressed="false" hidden>Finish review</button>
+      <button class="btn" id="done" type="button" aria-pressed="false" aria-controls="finish-pop" hidden>Finish review</button>
+      <div class="finish-pop" id="finish-pop" role="dialog" aria-labelledby="fp-title" hidden>
+        <h2 id="fp-title"></h2>
+        <ul id="fp-list"></ul>
+        <div class="row"><button type="button" class="btn" data-fp="finish">Finish anyway</button><button type="button" class="btn primary" data-fp="go">Go to first open</button></div>
+      </div>
     </div>
   </div>
 </header>
@@ -396,6 +423,7 @@ textarea::placeholder { color: var(--faint) }
       <p class="lead" id="lead"></p>
       <p class="sync" id="sync" hidden></p>
       <p class="done-note" id="done-note" hidden></p>
+      <p class="local-note" id="local-note" hidden>Local preview: votes and comments work on the board at the agent's link, not in this file.</p>
     </header>
     <div class="board" id="main"></div>
     <footer class="site-foot"><a href="https://github.com/pro100coder/review-board" target="_blank" rel="noopener noreferrer">review-board</a> · <a href="https://github.com/pro100coder/review-board/blob/main/PRIVACY.md" target="_blank" rel="noopener noreferrer">Privacy &amp; abuse</a></footer>
@@ -408,7 +436,7 @@ textarea::placeholder { color: var(--faint) }
   </div>
   <span id="pos" aria-live="polite"></span>
   <span id="pos-name"></span>
-  <span class="keys" aria-hidden="true"><kbd>J</kbd> <kbd>K</kbd> step · <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> decide and move on</span>
+  <span class="keys" aria-hidden="true"><kbd>J</kbd> <kbd>K</kbd> step<span class="k-dec" hidden> · <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> decide and move on</span></span>
   <div class="grp bar-dec" role="group" aria-label="Decision on the current card" hidden>
     <button type="button" data-bv="no" aria-pressed="false" title="Skip (S)">Skip</button>
     <button type="button" data-bv="discuss" aria-pressed="false" title="Discuss (D)">Discuss</button>
@@ -515,7 +543,7 @@ function render() {
 
 // Shots that differ in height cannot line up under a slider: everything below the change
 // shifts. Those open side by side; the slider stays one click away.
-const startMode = (it) => (S.drawing.has(it.id) ? "side" : Math.abs(it.bh - it.ah) > 2 * (it.scale ?? 1) ? "side" : "split");
+const startMode = (it) => (S.drawing.has(it.id) ? "after" :Math.abs(it.bh - it.ah) > 2 * (it.scale ?? 1) ? "side" : "split");
 
 function imageBlock(it) {
   const s = it.scale ?? 1;
@@ -618,13 +646,15 @@ async function paintReviews() {
     const form = box.querySelector(".c-form");
     const slot = art.querySelector(".dec-slot"), who = art.querySelector(".who");
     if (!S.db) {
-      slot.innerHTML = `<p class="off">${S.ready ? "Votes and comments work on the board at the agent's link, not in this local file." : "Loading votes…"}</p>`;
+      // Said once under the intro, not on every card.
+      slot.innerHTML = S.ready ? "" : `<p class="off">Loading votes…</p>`;
       who.textContent = "";
       box.querySelector(".c-list").innerHTML = "";
       form.hidden = true;
       continue;
     }
     form.hidden = !S.canWrite;
+    form.querySelector("textarea").placeholder = d?.status === "discuss" ? "What should we discuss?" : "Leave a comment";
     slot.innerHTML = `<div class="dec grp" role="group" aria-label="Decision">${DEC_ORDER.map((v) =>
       `<button type="button" data-v="${v}" aria-pressed="${d?.status === v}" title="${DEC[v]} (${KEY[v]}). Press again to clear." ${S.canWrite ? "" : "disabled"}>${DEC[v]}</button>`).join("")}</div>`;
     who.textContent = d ? `${name(d.by)} · ${when(d.at)}` : S.canWrite ? "" : "View only";
@@ -646,6 +676,8 @@ async function paintReviews() {
       el.querySelector("p").textContent = list[i].text;
     });
   }
+  document.getElementById("local-note").hidden = !(S.ready && !S.db);
+  document.querySelector(".k-dec").hidden = !S.db || !S.canWrite;
   updatePos();
 }
 
@@ -687,12 +719,6 @@ function paintDraft(art) {
   if (!draft) return;
   const { total } = strokeNumbers(S.comments[art.id] ?? []);
   form.querySelector("label").textContent = `Mark ${total + 1} on ${draft.side === "before" ? "Before" : "After"}: what is wrong here?`;
-  const stage = art.querySelector(".stage").getBoundingClientRect();
-  const pin = art.querySelector(".pin.pending")?.getBoundingClientRect() ?? stage;
-  const w = Math.min(320, stage.width - 16);
-  form.style.width = `${w}px`;
-  form.style.left = `${Math.max(8, Math.min(pin.left + pin.width / 2 - stage.left - w / 2, stage.width - w - 8))}px`;
-  form.style.top = `${pin.bottom - stage.top + 8}px`;
   form.querySelector(".btn").disabled = !form.querySelector("textarea").value.trim();
 }
 
@@ -714,7 +740,8 @@ function setStageMode(art, mode) {
 
 function setDrawing(art, on) {
   // Kept in state too, so a re-render (filters, live updates) does not drop drawing mode.
-  if (on) { S.drawing.add(art.id); art.dataset.draw = "1"; setStageMode(art, "side"); } else { S.drawing.delete(art.id); delete art.dataset.draw; }
+  // The slider cannot take a stroke: marking starts on After alone, at full width.
+  if (on) { S.drawing.add(art.id); art.dataset.draw = "1"; if (art.querySelector(".stage")?.dataset.mode === "split") setStageMode(art, "after"); } else { S.drawing.delete(art.id); delete art.dataset.draw; }
   art.querySelector(".draw-btn")?.setAttribute("aria-pressed", String(on));
 }
 
@@ -773,8 +800,8 @@ function wire(cmp) {
   const art = cmp.closest("article");
   art.querySelector(".seg").addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b) return;
-    // Drawing happens on the side-by-side view; leaving it ends drawing.
-    if (b.dataset.m !== "side") setDrawing(art, false);
+    // Drawing happens on Before, After or side by side; the slider ends it.
+    if (b.dataset.m === "split") setDrawing(art, false);
     setStageMode(art, b.dataset.m);
   });
 }
@@ -806,6 +833,13 @@ function showError(box, e) {
 async function decideAndGo(id, v) {
   const list = cards(), next = list[list.findIndex((a) => a.id === id) + 1]?.id;
   await decide(id, v);
+  // Discuss needs words: stay on the card and open its comment box instead of moving on.
+  if (dec(id) === "discuss") {
+    const ta = document.querySelector(`.c-form[data-id="${CSS.escape(id)}"] textarea`);
+    ta?.closest(".review").scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    ta?.focus({ preventScroll: true });
+    return;
+  }
   const el = next && dec(id) && document.getElementById(next);
   if (el) el.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
 }
@@ -1057,11 +1091,31 @@ async function connect() {
     note.textContent = done ? `Review finished ${when(done.data().at)}. Press Finished to reopen it.` : "Press Finish review in the top bar when you have gone through every card.";
     remember();
   }, failed);
-  doneBtn.onclick = async () => {
+  const pop = document.getElementById("finish-pop");
+  const finish = async () => {
+    pop.hidden = true;
     const ref = db.collection("state").doc("done");
     try { doneBtn.getAttribute("aria-pressed") === "true" ? await ref.delete() : await ref.set({ at: Date.now() }); }
     catch { failed(); }
   };
+  // Open cards first get a check: the agent acts on Finish, and a forgotten card would read as "no".
+  const open = () => DATA.filter((it) => !dec(it.id));
+  doneBtn.onclick = () => {
+    if (!pop.hidden) { pop.hidden = true; return; }
+    const left = open();
+    if (doneBtn.getAttribute("aria-pressed") === "true" || !left.length) { finish(); return; }
+    document.getElementById("fp-title").textContent = `${left.length} ${left.length === 1 ? "card is" : "cards are"} still open`;
+    document.getElementById("fp-list").innerHTML = left.map((it) => `<li><a href="#${esc(it.id)}"><i class="st"></i><span>${esc(it.element)}</span></a></li>`).join("");
+    pop.hidden = false;
+    pop.querySelector('[data-fp="go"]').focus();
+  };
+  pop.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-fp], a"); if (!b) return;
+    if (b.dataset.fp === "finish") { finish(); return; }
+    pop.hidden = true;
+    if (b.dataset.fp === "go") document.getElementById(open()[0]?.id)?.scrollIntoView({ block: "start" });
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !pop.hidden) { pop.hidden = true; doneBtn.focus(); } });
   render();
 }
 

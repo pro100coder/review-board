@@ -105,7 +105,8 @@ const state = await page.evaluate(() => {
 		del: [...document.querySelectorAll(".textcmp del")].map((d) => d.textContent),
 		ins: [...document.querySelectorAll(".textcmp ins")].map((d) => d.textContent),
 		textSeg: document.querySelector("#copy-cta .seg"),
-		off: document.querySelector("#ui-grow .off")?.textContent,
+		localNote: document.getElementById("local-note").hidden ? "" : document.getElementById("local-note").textContent,
+		cardNote: document.querySelector("#ui-grow .dec-slot").textContent,
 	};
 });
 assert.deepEqual(errors, []);
@@ -121,7 +122,8 @@ assert.equal(new Set(state.imgTops).size, 1, "both shots start on the same line"
 assert.deepEqual(state.del, ["Get", "started", "for"]);
 assert.deepEqual(state.ins, ["Start"]);
 assert.equal(state.textSeg, null, "text items have no slider controls");
-assert.match(state.off, /at the agent's link/, "opened as a local file, the page explains where voting works");
+assert.match(state.localNote, /at the agent's link/, "opened as a local file, the page explains once where voting works");
+assert.equal(state.cardNote, "", "and no card repeats it");
 
 // Stepping through proposals: buttons and J/K scroll to the next or previous card.
 const topOf = (id) => page.locator(`#${id}`).evaluate((a) => Math.round(a.getBoundingClientRect().top));
@@ -219,7 +221,10 @@ await viewer.waitForTimeout(400);
 const art = viewer.locator("#ui-same");
 assert.ok(await art.locator(".draw-btn").isVisible(), "writers see the mark button");
 await art.locator(".draw-btn").click();
-assert.equal(await art.locator(".stage").getAttribute("data-mode"), "side", "drawing switches to side by side");
+assert.equal(await art.locator(".stage").getAttribute("data-mode"), "after", "Mark on the slider switches to After at full width");
+// Side by side stays available while drawing: the strokes below go on both shots.
+await art.locator('.seg button[data-m="side"]').click();
+assert.equal(await art.getAttribute("data-draw"), "1", "switching to side by side keeps drawing on");
 
 // Every stroke is its own numbered mark and opens a comment form at once; saving needs text.
 const stroke = async (side, x0, y0, dx, dy) => {
@@ -345,19 +350,19 @@ assert.equal((await decided())["copy-cta"], "discuss", "the step bar decides on 
 assert.equal(await barDiscuss.getAttribute("aria-pressed"), "true", "and shows that card's decision");
 
 // A decision clicked in a card's header or in the step bar moves on to the next card, like the keys;
-// clicking the chosen one again clears it and stays.
+// clicking the chosen one again clears it and stays. Discuss stays too: server/ux-flow.test.mjs.
 const topIn = (id) => viewer.locator(`#${id}`).evaluate((a) => Math.round(a.getBoundingClientRect().top));
 const showGrow = async () => {
 	await viewer.locator("#ui-grow").evaluate((a) => a.scrollIntoView({ block: "start" }));
 	await viewer.waitForTimeout(300);
 };
 await showGrow();
-await viewer.locator('#ui-grow .dec button[data-v="discuss"]').click();
+await viewer.locator('#ui-grow .dec button[data-v="no"]').click();
 await viewer.waitForTimeout(600);
-assert.equal((await decided())["ui-grow"], "discuss");
+assert.equal((await decided())["ui-grow"], "no");
 assert.ok(atTop(await topIn("ui-same")), "a header decision scrolls to the next card");
 await showGrow();
-await viewer.locator('#ui-grow .dec button[data-v="discuss"]').click();
+await viewer.locator('#ui-grow .dec button[data-v="no"]').click();
 await viewer.waitForTimeout(600);
 assert.equal((await decided())["ui-grow"], undefined, "clicking the chosen decision clears it");
 assert.ok(atTop(await topIn("ui-grow")), "and stays on the card");

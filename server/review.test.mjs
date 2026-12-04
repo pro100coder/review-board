@@ -171,7 +171,9 @@ test("votes, comments, marks and Done made on the board come back from decisions
 	await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
 	await art.locator(".mark-form textarea").fill("Тут");
 	await art.locator(".mark-form .btn").click();
+	// ui-b is still open, so Finish asks first.
 	await page.locator("#done").click();
+	await page.locator('#finish-pop [data-fp="finish"]').click();
 	await page.waitForTimeout(300);
 	assert.deepEqual(errors, []);
 	// The board has no avatars: an empty <img> would show as a broken image next to each comment.
