@@ -13,7 +13,7 @@ try { const t = JSON.parse(localStorage.getItem("rb:theme")); if (t === "light" 
    Colour carries meaning only: green/red/amber are decisions, blue is links and focus, the rest is grey. */
 :root {
   --bg: #ffffff; --head: #f6f8fa; --surface: #ffffff; --stage: #f6f8fa; --hover: #eff2f5; --sel: #e6eaef;
-  --ink: #1f2328; --muted: #59636e; --faint: #818b98;
+  --ink: #1f2328; --muted: #59636e; --faint: #656d76;
   --line: #d0d7de; --line-soft: #e4e8ec;
   --link: #0969da;
   --yes: #1a7f37; --yes-soft: #dafbe1; --yes-line: #8fd8a0;
@@ -29,7 +29,7 @@ try { const t = JSON.parse(localStorage.getItem("rb:theme")); if (t === "light" 
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
   --bg: #0d1117; --head: #151b23; --surface: #0d1117; --stage: #010409; --hover: #1b222b; --sel: #252c36;
-  --ink: #e6edf3; --muted: #9198a1; --faint: #7d8590;
+  --ink: #e6edf3; --muted: #9198a1; --faint: #8b949e;
   --line: #30363d; --line-soft: #21262d;
   --link: #4493f8;
   --yes: #3fb950; --yes-soft: rgb(46 160 67 / 16%); --yes-line: rgb(46 160 67 / 45%);
@@ -41,7 +41,7 @@ try { const t = JSON.parse(localStorage.getItem("rb:theme")); if (t === "light" 
   color-scheme: dark } }
 :root[data-theme="dark"] {
   --bg: #0d1117; --head: #151b23; --surface: #0d1117; --stage: #010409; --hover: #1b222b; --sel: #252c36;
-  --ink: #e6edf3; --muted: #9198a1; --faint: #7d8590;
+  --ink: #e6edf3; --muted: #9198a1; --faint: #8b949e;
   --line: #30363d; --line-soft: #21262d;
   --link: #4493f8;
   --yes: #3fb950; --yes-soft: rgb(46 160 67 / 16%); --yes-line: rgb(46 160 67 / 45%);
@@ -62,6 +62,8 @@ a { color: var(--link) }
 a:focus-visible { outline-offset: 1px; border-radius: 6px }
 code { font-family: var(--mono) }
 svg.i { width: 16px; height: 16px; flex: none; fill: currentColor }
+/* Read by screen readers only: the decision a status glyph shows in colour. */
+.vh { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0 }
 
 /* One button family. Groups share borders; the pressed member is lifted above its neighbours. */
 .btn, .ghost, .draw-btn { display: inline-block; height: 32px; line-height: 30px; padding: 0 12px; text-align: center; border: 1px solid var(--line); border-radius: 6px;
@@ -117,7 +119,8 @@ body.scrolled .crumb { opacity: 1 }
 
 /* File tree: every proposal with its decision, grouped by section. */
 .index { position: sticky; top: calc(var(--bar-h) + env(safe-area-inset-top, 0px)); align-self: start; max-height: calc(100dvh - var(--bar-h) - var(--dock-h)); overflow: auto; padding: 24px 0; display: grid; gap: 16px; align-content: start }
-.index-tools { display: none }
+.index-tools, .sheet-head { display: none }
+.sheet-head h2 { margin: 0; font-size: 16px; font-weight: 600 }
 .filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--btn) }
 .chip { height: 30px; border: 0; border-right: 1px solid var(--line-soft); border-bottom: 1px solid var(--line-soft); background: var(--btn); color: var(--muted); font-size: 12px; font-weight: 500; cursor: pointer; display: flex; gap: 6px; align-items: center; justify-content: center; padding: 0 6px; white-space: nowrap }
 .chip:nth-child(3n) { border-right: 0 } .chip:nth-child(n+4) { border-bottom: 0 }
@@ -249,8 +252,9 @@ textarea::placeholder { color: var(--faint) }
 .c-meta .link-btn { margin-left: auto }
 .comment p { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere }
 .c-num { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border: 0; border-radius: 999px; color: #fff; font: 600 11px/1 var(--sans); cursor: pointer }
-.link-btn { border: 0; background: none; padding: 0; color: var(--muted); font-size: 12px; cursor: pointer }
-.link-btn:hover { color: var(--link); text-decoration: underline }
+/* 24px tall hit area (WCAG 2.5.8); the negative margin keeps the text where it was. */
+.link-btn { display: inline-flex; align-items: center; min-height: 24px; border: 0; background: none; padding: 0 6px; margin-inline: -6px; border-radius: 6px; color: var(--muted); font-size: 12px; cursor: pointer }
+.link-btn:hover { color: var(--link); text-decoration: underline; background: var(--sel) }
 .link-btn.armed { color: var(--no) }
 .c-form { display: flex; gap: 8px; align-items: flex-end; padding: 8px; background: var(--head) }
 .c-form textarea { flex: 1; min-width: 0; min-height: 32px }
@@ -304,6 +308,7 @@ textarea::placeholder { color: var(--faint) }
   .index { position: fixed; z-index: 41; inset: 0 auto 0 0; width: min(340px, 88vw); max-height: none; padding: calc(env(safe-area-inset-top, 0px) + 16px) 12px 24px; background: var(--surface); border-right: 1px solid var(--line); box-shadow: var(--shadow-up); transform: translateX(-105%); visibility: hidden }
   .index { align-self: stretch; height: 100dvh }
   .index-tools { display: flex; gap: 8px; flex-wrap: wrap }
+  .sheet-head { display: flex; justify-content: space-between; align-items: center; gap: 12px }
   body[data-sheet="index"] .index { transform: none; visibility: visible }
   .wide-only { display: none !important }
   .keys { display: none }
@@ -355,6 +360,8 @@ textarea::placeholder { color: var(--faint) }
 @media (prefers-reduced-motion: no-preference) {
   .chip, .seg button, .grp > button, .nav-sec li a, .ghost, .btn { transition: background-color .12s, color .12s, border-color .12s }
   .index, .drawer { transition: transform .24s cubic-bezier(.16, 1, .3, 1), visibility .24s }
+  /* Visible at once on open: a sheet still hidden for the transition's first frame cannot take focus. */
+  body[data-sheet="index"] .index { transition-property: transform }
 }
 </style>
 </head>
@@ -374,6 +381,7 @@ textarea::placeholder { color: var(--faint) }
 </header>
 <div class="shell">
   <nav class="index" id="index" aria-label="Cards">
+    <div class="sheet-head"><h2 id="idx-title">Cards</h2><button type="button" class="ghost" data-close>Close</button></div>
     <div class="index-tools">
       <button type="button" class="ghost" data-act="history">Past reviews</button>
       <button type="button" class="ghost" data-act="theme">Theme: <b>Auto</b></button>
@@ -498,7 +506,7 @@ function render() {
   const list = sections(DATA.filter((it) => matches(it)));
   document.getElementById("nav").innerHTML = list.map((p) => `<div class="nav-sec">
       <a class="nav-page" href="#${slug(p.group + "-" + p.page)}">${CHEVRON}${esc(p.page)}</a>
-      <ul>${p.items.map((it) => `<li><a href="#${esc(it.id)}" data-card="${esc(it.id)}"><i class="st"></i><span>${esc(it.element)}</span><em>${esc(SEV[it.severity] ?? it.severity ?? "")}</em></a></li>`).join("")}</ul>
+      <ul>${p.items.map((it) => `<li><a href="#${esc(it.id)}" data-card="${esc(it.id)}"><i class="st"></i><span>${esc(it.element)}</span><b class="vh dec-name"></b><em>${esc(SEV[it.severity] ?? it.severity ?? "")}</em></a></li>`).join("")}</ul>
     </div>`).join("") || `<p class="off">Nothing matches this filter.</p>`;
 
   document.getElementById("main").innerHTML = list.length ? list.map((p) => `
@@ -578,7 +586,7 @@ function textBlock(it) {
 function card(it) {
   return `<article class="item" id="${esc(it.id)}"${S.drawing.has(it.id) ? ' data-draw="1"' : ""}>
     <div class="file-head">
-      <i class="st"></i><h3>${esc(it.element)}</h3>
+      <i class="st"></i><h3>${esc(it.element)}<span class="vh dec-name"></span></h3>
       <code class="path">${esc(it.route ?? "")}#${esc(it.id)}</code>
       ${it.severity ? `<span class="sev">${SEV[it.severity] ?? esc(it.severity)}</span>` : ""}
       <span class="who"></span><div class="dec-slot"></div>
@@ -615,6 +623,10 @@ async function paintReviews() {
     art.querySelector(".file-head").dataset.st = d?.status ?? "";
     const link = document.querySelector(`#nav [data-card="${CSS.escape(id)}"]`);
     if (link) link.dataset.st = d?.status ?? "";
+    // The glyph says the decision by colour and shape; this says it in words.
+    const said = S.db ? ` — ${DEC[d?.status] ?? "open"}` : "";
+    art.querySelector("h3 .dec-name").textContent = said;
+    if (link) link.querySelector(".dec-name").textContent = said ? `${said}, ` : " ";
     const form = box.querySelector(".c-form");
     const slot = art.querySelector(".dec-slot"), who = art.querySelector(".who");
     if (!S.db) {
@@ -902,7 +914,7 @@ function updatePos() {
   document.getElementById("pos-short").textContent = n ? `${Math.max(1, i + 1)}/${n}` : "";
   document.body.classList.toggle("scrolled", scrollY > 64);
   const cur = focusCard();
-  document.getElementById("pos-name").textContent = i >= 0 ? cur?.querySelector("h3")?.textContent ?? "" : "";
+  document.getElementById("pos-name").textContent = i >= 0 ? cur?.querySelector("h3")?.firstChild?.textContent ?? "" : "";
   document.querySelectorAll("#nav [data-card]").forEach((a) => a.classList.toggle("active", a.dataset.card === cur?.id));
   const bar = document.querySelector(".bar-dec");
   bar.hidden = !S.db || !S.canWrite || !cur;
@@ -950,19 +962,37 @@ document.addEventListener("keydown", async (e) => {
 });
 
 // Sheets: the index (narrow screens) and past reviews.
+// A sheet is a modal dialog: everything behind it is inert, so Tab and a screen reader stay inside,
+// and closing it puts focus back on the button that opened it.
+let opener = null;
+const BEHIND = { index: [".bar", "main", ".stepper"], history: [".bar", ".shell", ".stepper"] };
 function openSheet(name) {
+  // Past reviews opened from the Cards sheet returns focus to the Cards button, not to a hidden one.
+  const from = document.body.dataset.sheet ? opener : document.activeElement;
+  if (document.body.dataset.sheet) closeSheets(false);
+  opener = from;
   document.body.dataset.sheet = name;
   document.getElementById("scrim").hidden = false;
+  for (const sel of BEHIND[name]) document.querySelector(sel).inert = true;
+  const idx = document.getElementById("index");
+  if (name === "index") { idx.setAttribute("role", "dialog"); idx.setAttribute("aria-modal", "true"); idx.setAttribute("aria-labelledby", "idx-title"); idx.querySelector("[data-close]").focus(); }
   if (name === "history") { paintHistory(); document.getElementById("history").hidden = false; document.querySelector("#history [data-close]").focus(); }
 }
-function closeSheets() {
+function closeSheets(refocus = true) {
   delete document.body.dataset.sheet;
   document.getElementById("scrim").hidden = true;
   document.getElementById("history").hidden = true;
+  document.querySelectorAll("[inert]").forEach((el) => (el.inert = false));
+  const idx = document.getElementById("index");
+  for (const a of ["role", "aria-modal", "aria-labelledby"]) idx.removeAttribute(a);
+  if (refocus && opener?.isConnected) opener.focus();
+  opener = null;
 }
-document.getElementById("scrim").addEventListener("click", closeSheets);
-document.querySelector("#history [data-close]").addEventListener("click", closeSheets);
-document.getElementById("index").addEventListener("click", (e) => { if (e.target.closest("#nav a") && document.body.dataset.sheet === "index") closeSheets(); });
+document.getElementById("scrim").addEventListener("click", () => closeSheets());
+document.querySelector("#history [data-close]").addEventListener("click", () => closeSheets());
+document.querySelector("#index [data-close]").addEventListener("click", () => closeSheets());
+// Following a card link moves focus to that card, not back to the Cards button.
+document.getElementById("index").addEventListener("click", (e) => { if (e.target.closest("#nav a") && document.body.dataset.sheet === "index") closeSheets(false); });
 
 // Theme: Auto follows the system; the choice is kept in this browser.
 const THEMES = ["auto", "light", "dark"];
