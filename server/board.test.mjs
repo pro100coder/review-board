@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { chromium } from "playwright";
 import { buildBoard, getDecisions, initBoard } from "./board.mjs";
+import { renderBoard } from "./render.mjs";
 
 const here = path.dirname(new URL(import.meta.url).pathname);
 const dir = await mkdtemp(path.join(tmpdir(), "board-"));
@@ -104,7 +105,8 @@ const state = await page.evaluate(() => {
 		del: [...document.querySelectorAll(".textcmp del")].map((d) => d.textContent),
 		ins: [...document.querySelectorAll(".textcmp ins")].map((d) => d.textContent),
 		textSeg: document.querySelector("#copy-cta .seg"),
-		off: document.querySelector("#ui-grow .off")?.textContent,
+		localNote: document.getElementById("local-note").hidden ? "" : document.getElementById("local-note").textContent,
+		cardNote: document.querySelector("#ui-grow .dec-slot").textContent,
 	};
 });
 assert.deepEqual(errors, []);
@@ -117,10 +119,11 @@ assert.deepEqual([state.growMode, state.growPressed, state.sbsShown, state.slide
 assert.equal(state.sameMode, "split", "equal heights open with the slider");
 assert.equal(new Set(state.figTops).size, 1, "side by side means two columns when they fit");
 assert.equal(new Set(state.imgTops).size, 1, "both shots start on the same line");
-assert.deepEqual(state.del, ["Get", "started", "for"]);
+assert.deepEqual(state.del, ["Get started for"], "adjacent changed words are one run");
 assert.deepEqual(state.ins, ["Start"]);
 assert.equal(state.textSeg, null, "text items have no slider controls");
-assert.match(state.off, /at the agent's link/, "opened as a local file, the page explains where voting works");
+assert.match(state.localNote, /at the agent's link/, "opened as a local file, the page explains once where voting works");
+assert.equal(state.cardNote, "", "and no card repeats it");
 
 // Stepping through proposals: buttons and J/K scroll to the next or previous card.
 const topOf = (id) => page.locator(`#${id}`).evaluate((a) => Math.round(a.getBoundingClientRect().top));
@@ -158,6 +161,19 @@ await page.setViewportSize({ width: 390, height: 844 });
 assert.equal(await page.locator("#ui-grow").evaluate((a) => Math.round(a.getBoundingClientRect().width) - innerWidth), 0, "full-width card on a phone");
 assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, "no sideways scroll on a phone");
 await page.setViewportSize({ width: 1280, height: 900 });
+
+// A long card title (real boards name elements in full sentences) wraps instead of widening the
+// column: on the narrowest and a common phone, in the tablet layout and just above the two-column breakpoint.
+const longData = JSON.parse(uploaded);
+longData.items[0].element = "Первый экран доски: верхняя панель, боковой список карточек, шапка обзора и прогресс";
+await writeFile(path.join(dir, "out", "long.html"), renderBoard(await readFile(path.join(here, "board.template.html"), "utf8"), longData));
+const long = await browser.newPage();
+await long.goto(`file://${path.join(dir, "out", "long.html")}`);
+for (const width of [320, 390, 768, 1081]) {
+	await long.setViewportSize({ width, height: 900 });
+	assert.equal(await long.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, `no sideways scroll with a long card title at ${width}px`);
+}
+await long.close();
 
 await page.locator('#ui-grow .seg button[data-m="split"]').click();
 assert.equal(await page.locator("#ui-grow .stage").getAttribute("data-mode"), "split");
@@ -205,7 +221,10 @@ await viewer.waitForTimeout(400);
 const art = viewer.locator("#ui-same");
 assert.ok(await art.locator(".draw-btn").isVisible(), "writers see the mark button");
 await art.locator(".draw-btn").click();
-assert.equal(await art.locator(".stage").getAttribute("data-mode"), "side", "drawing switches to side by side");
+assert.equal(await art.locator(".stage").getAttribute("data-mode"), "after", "Mark on the slider switches to After at full width");
+// Side by side stays available while drawing: the strokes below go on both shots.
+await art.locator('.seg button[data-m="side"]').click();
+assert.equal(await art.getAttribute("data-draw"), "1", "switching to side by side keeps drawing on");
 
 // Every stroke is its own numbered mark and opens a comment form at once; saving needs text.
 const stroke = async (side, x0, y0, dx, dy) => {
@@ -331,19 +350,19 @@ assert.equal((await decided())["copy-cta"], "discuss", "the step bar decides on 
 assert.equal(await barDiscuss.getAttribute("aria-pressed"), "true", "and shows that card's decision");
 
 // A decision clicked in a card's header or in the step bar moves on to the next card, like the keys;
-// clicking the chosen one again clears it and stays.
+// clicking the chosen one again clears it and stays. Discuss stays too: server/ux-flow.test.mjs.
 const topIn = (id) => viewer.locator(`#${id}`).evaluate((a) => Math.round(a.getBoundingClientRect().top));
 const showGrow = async () => {
 	await viewer.locator("#ui-grow").evaluate((a) => a.scrollIntoView({ block: "start" }));
 	await viewer.waitForTimeout(300);
 };
 await showGrow();
-await viewer.locator('#ui-grow .dec button[data-v="discuss"]').click();
+await viewer.locator('#ui-grow .dec button[data-v="no"]').click();
 await viewer.waitForTimeout(600);
-assert.equal((await decided())["ui-grow"], "discuss");
+assert.equal((await decided())["ui-grow"], "no");
 assert.ok(atTop(await topIn("ui-same")), "a header decision scrolls to the next card");
 await showGrow();
-await viewer.locator('#ui-grow .dec button[data-v="discuss"]').click();
+await viewer.locator('#ui-grow .dec button[data-v="no"]').click();
 await viewer.waitForTimeout(600);
 assert.equal((await decided())["ui-grow"], undefined, "clicking the chosen decision clears it");
 assert.ok(atTop(await topIn("ui-grow")), "and stays on the card");
@@ -366,7 +385,7 @@ const rows = viewer.locator("#history .h-row");
 assert.equal(await rows.count(), 2);
 assert.match(await rows.nth(0).textContent(), /Self <\/script> \$& \/\*BOARD\*\/\{\} test[\s\S]*Open now[\s\S]*3 of 3 decided/, "this board first, as text, with its progress");
 assert.equal(await rows.nth(1).locator("a").count(), 0, "no link to a deleted board");
-assert.match(await rows.nth(1).textContent(), /Old <b>board<\/b>[\s\S]*Deleted by the server/);
+assert.match(await rows.nth(1).textContent(), /Old <b>board<\/b>[\s\S]*Deleted/);
 await rows.nth(1).locator("[data-forget]").click();
 assert.deepEqual(await viewer.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("rb:boards")))), [viewer.url().split("#")[0]], "Forget removes the row from this browser");
 await viewer.keyboard.press("Escape");

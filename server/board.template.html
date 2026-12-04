@@ -13,7 +13,7 @@ try { const t = JSON.parse(localStorage.getItem("rb:theme")); if (t === "light" 
    Colour carries meaning only: green/red/amber are decisions, blue is links and focus, the rest is grey. */
 :root {
   --bg: #ffffff; --head: #f6f8fa; --surface: #ffffff; --stage: #f6f8fa; --hover: #eff2f5; --sel: #e6eaef;
-  --ink: #1f2328; --muted: #59636e; --faint: #818b98;
+  --ink: #1f2328; --muted: #59636e; --faint: #656d76;
   --line: #d0d7de; --line-soft: #e4e8ec;
   --link: #0969da;
   --yes: #1a7f37; --yes-soft: #dafbe1; --yes-line: #8fd8a0;
@@ -29,7 +29,7 @@ try { const t = JSON.parse(localStorage.getItem("rb:theme")); if (t === "light" 
 }
 @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
   --bg: #0d1117; --head: #151b23; --surface: #0d1117; --stage: #010409; --hover: #1b222b; --sel: #252c36;
-  --ink: #e6edf3; --muted: #9198a1; --faint: #7d8590;
+  --ink: #e6edf3; --muted: #9198a1; --faint: #8b949e;
   --line: #30363d; --line-soft: #21262d;
   --link: #4493f8;
   --yes: #3fb950; --yes-soft: rgb(46 160 67 / 16%); --yes-line: rgb(46 160 67 / 45%);
@@ -41,7 +41,7 @@ try { const t = JSON.parse(localStorage.getItem("rb:theme")); if (t === "light" 
   color-scheme: dark } }
 :root[data-theme="dark"] {
   --bg: #0d1117; --head: #151b23; --surface: #0d1117; --stage: #010409; --hover: #1b222b; --sel: #252c36;
-  --ink: #e6edf3; --muted: #9198a1; --faint: #7d8590;
+  --ink: #e6edf3; --muted: #9198a1; --faint: #8b949e;
   --line: #30363d; --line-soft: #21262d;
   --link: #4493f8;
   --yes: #3fb950; --yes-soft: rgb(46 160 67 / 16%); --yes-line: rgb(46 160 67 / 45%);
@@ -62,6 +62,8 @@ a { color: var(--link) }
 a:focus-visible { outline-offset: 1px; border-radius: 6px }
 code { font-family: var(--mono) }
 svg.i { width: 16px; height: 16px; flex: none; fill: currentColor }
+/* Read by screen readers only: the decision a status glyph shows in colour. */
+.vh { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0 }
 
 /* One button family. Groups share borders; the pressed member is lifted above its neighbours. */
 .btn, .ghost, .draw-btn { display: inline-block; height: 32px; line-height: 30px; padding: 0 12px; text-align: center; border: 1px solid var(--line); border-radius: 6px;
@@ -117,11 +119,14 @@ body.scrolled .crumb { opacity: 1 }
 
 /* File tree: every proposal with its decision, grouped by section. */
 .index { position: sticky; top: calc(var(--bar-h) + env(safe-area-inset-top, 0px)); align-self: start; max-height: calc(100dvh - var(--bar-h) - var(--dock-h)); overflow: auto; padding: 24px 0; display: grid; gap: 16px; align-content: start }
-.index-tools { display: none }
+.index-tools, .sheet-head { display: none }
+.sheet-head h2 { margin: 0; font-size: 16px; font-weight: 600 }
 .filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--btn) }
 .chip { height: 30px; border: 0; border-right: 1px solid var(--line-soft); border-bottom: 1px solid var(--line-soft); background: var(--btn); color: var(--muted); font-size: 12px; font-weight: 500; cursor: pointer; display: flex; gap: 6px; align-items: center; justify-content: center; padding: 0 6px; white-space: nowrap }
 .chip:nth-child(3n) { border-right: 0 } .chip:nth-child(n+4) { border-bottom: 0 }
-.chip:hover { background: var(--btn-hover); color: var(--ink) }
+.chip:hover:not([aria-disabled="true"]) { background: var(--btn-hover); color: var(--ink) }
+.chip[aria-disabled="true"] { color: var(--faint); cursor: default }
+.chip[aria-disabled="true"] span { background: transparent; color: var(--faint) }
 .chip span { display: inline-grid; place-items: center; min-width: 18px; height: 16px; padding: 0 5px; border-radius: 999px; background: var(--sel); color: var(--muted); font-size: 11px; line-height: 1 }
 .chip[aria-pressed="true"] { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: inset 0 -2px 0 var(--ink) }
 .chip[aria-pressed="true"] span { color: var(--ink) }
@@ -141,8 +146,8 @@ body.scrolled .crumb { opacity: 1 }
 .nav-sec em { font-style: normal; font-size: 12px; color: var(--muted) }
 .nav-sec li a[data-st="no"] span { color: var(--muted) }
 
-/* Main column */
-main { min-width: 0; padding-top: 24px; display: grid; gap: 24px; align-content: start }
+/* Main column. minmax(0, 1fr) on its grids: an implicit auto track grows to the widest content and pushes the board past the viewport. */
+main { min-width: 0; padding-top: 24px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-content: start }
 .intro { display: grid; gap: 6px; padding-bottom: 16px; border-bottom: 1px solid var(--line-soft) }
 h1 { font-size: 24px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.25; margin: 0; text-wrap: balance }
 .lead { color: var(--muted); margin: 0; max-width: 80ch }
@@ -151,8 +156,20 @@ h1 { font-size: 24px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.
 .stats b { color: var(--ink); font-weight: 600 }
 .sync { margin: 0; color: var(--talk) }
 .done-note { margin: 0; font-size: 12px; color: var(--muted) }
-.board { display: grid; gap: 24px }
-section.page { display: grid; gap: 12px }
+.local-note { margin: 4px 0 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--head); color: var(--muted); font-size: 12px; max-width: 80ch }
+/* Finish with cards still open: a check under the button instead of finishing silently. */
+.acts { position: relative }
+.finish-pop { position: absolute; top: calc(100% + 8px); right: 0; z-index: 35; width: 320px; display: grid; gap: 10px; padding: 12px; border-radius: 6px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-up) }
+.finish-pop h2 { margin: 0; font-size: 14px; font-weight: 600 }
+.finish-pop ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-height: 200px; overflow: auto }
+.finish-pop li a { display: grid; grid-template-columns: 16px minmax(0, 1fr); align-items: center; gap: 8px; height: 28px; padding: 0 6px; border-radius: 6px; color: var(--ink); text-decoration: none }
+.finish-pop li a:hover { background: var(--hover) }
+.finish-pop li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.finish-pop .row { display: flex; gap: 8px; justify-content: flex-end }
+.btn.primary { background: var(--primary); border-color: rgb(31 35 40 / 15%); color: var(--on-primary); font-weight: 600 }
+.btn.primary:hover { background: var(--primary-hover) }
+.board { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px }
+section.page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px }
 .page-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px }
 .page-head h2 { margin: 0; font-size: 14px; font-weight: 600 }
 .page-head code { font-size: 12px; color: var(--muted) }
@@ -161,12 +178,26 @@ section.page { display: grid; gap: 12px }
 article.item { background: var(--surface); border: 1px solid var(--line); border-radius: 6px }
 article.item[data-dec="no"] .stage, article.item[data-dec="no"] .textcmp { opacity: .6 }
 .file-head { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 8px 8px 8px 16px; background: var(--head); border-bottom: 1px solid var(--line); border-radius: 5px 5px 0 0 }
-.file-head h3 { margin: 0; font-size: 14px; font-weight: 600; line-height: 1.3; white-space: nowrap }
-.file-head .path { min-width: 0; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.file-head h3 { min-width: 0; margin: 0; font-size: 14px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere }
+.file-head .path { min-width: 0; font: 12px var(--mono); color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .file-head .sev { font-size: 12px; color: var(--muted); white-space: nowrap }
 .file-head .sev::before { content: "·"; margin-right: 8px; color: var(--faint) }
 .who { margin-left: auto; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0 }
 .dec-slot { flex: none }
+/* Phone: the decision as a status pill; the docked bar is where it is made. */
+.pill { display: none; flex: none; align-items: center; gap: 6px; height: 24px; padding: 0 10px 0 4px; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--muted); font-size: 12px; font-weight: 600; white-space: nowrap }
+.pill[data-st="yes"] { color: var(--yes); border-color: var(--yes-line); background: var(--yes-soft) }
+.pill[data-st="no"] { color: var(--no); border-color: var(--no-line); background: var(--no-soft) }
+.pill[data-st="discuss"] { color: var(--talk); border-color: var(--talk-line); background: var(--talk-soft) }
+.tag, .zoom-btn, .draw-btn svg { display: none }
+/* Full-screen viewer for one shot at its real size: pan sideways, pinch to zoom. */
+.viewer { position: fixed; inset: 0; z-index: 50; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: var(--stage) }
+.v-head { display: flex; align-items: center; gap: 8px; padding: calc(env(safe-area-inset-top, 0px) + 8px) 12px 8px; background: var(--head); border-bottom: 1px solid var(--line) }
+.v-head b { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.v-scroll { overflow: auto; display: grid; align-items: center; touch-action: pan-x pan-y pinch-zoom; overscroll-behavior: contain }
+.v-scroll img { display: block; max-width: none }
+.v-foot { display: flex; justify-content: center; padding: 8px 12px calc(env(safe-area-inset-bottom, 0px) + 8px); background: var(--head); border-top: 1px solid var(--line) }
+.v-foot .seg button { height: 36px; min-width: 96px; font-size: 14px }
 .dec-slot .off { font-size: 12px }
 .notes { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 2px 4px; padding: 12px 16px; margin: 0 }
 .notes b { font: 400 13px/21px var(--mono); color: var(--faint) }
@@ -218,7 +249,14 @@ article[data-draw="1"] .shot img { outline: 2px dashed var(--link); outline-offs
 .pin.hot { transform: translate(-50%, -50%) scale(1.25) }
 .draw-hint { margin: 6px 0 0; font-size: 12px; color: var(--muted); text-align: center }
 article:not([data-draw="1"]) .draw-hint { display: none }
-.mark-form { position: absolute; z-index: 5; display: grid; gap: 8px; padding: 12px; border-radius: 6px; background: var(--surface); border: 1px solid var(--line); box-shadow: var(--shadow-up) }
+/* Under the shot, so it never covers the spot being described. */
+.mark-form { width: 100%; max-width: 560px; display: grid; gap: 8px; padding: 12px; border-radius: 6px; background: var(--surface); border: 1px solid var(--line) }
+/* Marking on Before or After alone: that shot at full width instead of the half-width side by side. */
+article[data-draw="1"] .stage:is([data-mode="before"], [data-mode="after"]) .compare { display: none }
+article[data-draw="1"] .stage:is([data-mode="before"], [data-mode="after"]) .sbs { display: grid; grid-template-columns: minmax(0, 1fr) !important; max-width: none !important }
+article[data-draw="1"] .stage[data-mode="before"] figure:has([data-side="after"]), article[data-draw="1"] .stage[data-mode="after"] figure:has([data-side="before"]) { display: none }
+article[data-draw="1"] .sbs .shot { justify-self: center }
+article[data-draw="1"] .cap { display: none }
 .mark-form label { font-size: 12px; font-weight: 600 }
 .mark-actions { display: flex; gap: 12px; align-items: center }
 textarea { resize: vertical; border: 1px solid var(--line); border-radius: 6px; padding: 5px 12px; font: 14px/20px var(--sans); background: var(--surface); color: var(--ink) }
@@ -230,8 +268,8 @@ textarea::placeholder { color: var(--faint) }
 .textcmp > div + div { border-left: 1px solid var(--line-soft) }
 .textcmp b { font: 400 13px/22px var(--mono); color: var(--faint) }
 .textcmp .t { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 22px }
-.textcmp del { background: var(--del); text-decoration: none; border-radius: 3px }
-.textcmp ins { background: var(--add); text-decoration: none; border-radius: 3px }
+.textcmp del { background: var(--del); text-decoration: none; border-radius: 3px; padding: 1px 0; -webkit-box-decoration-break: clone; box-decoration-break: clone }
+.textcmp ins { background: var(--add); text-decoration: none; border-radius: 3px; padding: 1px 0; -webkit-box-decoration-break: clone; box-decoration-break: clone }
 .foot { padding: 8px 16px; border-top: 1px solid var(--line-soft); font: 12px var(--mono); color: var(--muted); overflow-wrap: anywhere }
 
 /* Thread: one bordered box, a comment per row, the reply box as its footer. */
@@ -249,14 +287,19 @@ textarea::placeholder { color: var(--faint) }
 .c-meta .link-btn { margin-left: auto }
 .comment p { margin: 2px 0 0; white-space: pre-wrap; overflow-wrap: anywhere }
 .c-num { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 6px; border: 0; border-radius: 999px; color: #fff; font: 600 11px/1 var(--sans); cursor: pointer }
-.link-btn { border: 0; background: none; padding: 0; color: var(--muted); font-size: 12px; cursor: pointer }
-.link-btn:hover { color: var(--link); text-decoration: underline }
+/* 24px tall hit area (WCAG 2.5.8); the negative margin keeps the text where it was. */
+.link-btn { display: inline-flex; align-items: center; min-height: 24px; border: 0; background: none; padding: 0 6px; margin-inline: -6px; border-radius: 6px; color: var(--muted); font-size: 12px; cursor: pointer }
+.link-btn:hover { color: var(--link); text-decoration: underline; background: var(--sel) }
 .link-btn.armed { color: var(--no) }
 .c-form { display: flex; gap: 8px; align-items: flex-end; padding: 8px; background: var(--head) }
 .c-form textarea { flex: 1; min-width: 0; min-height: 32px }
+/* A card sent to Discuss asks for the reason until the first comment arrives. */
+article[data-dec="discuss"] .thread:not(:has(.comment)) { border-color: var(--talk-line); box-shadow: 0 0 0 3px var(--talk-soft) }
+article[data-dec="discuss"] .thread:not(:has(.comment)) .c-form { background: var(--talk-soft) }
 .err { margin: 8px 0 0; font-size: 12px; color: var(--no) }
 .off { margin: 0; color: var(--muted) }
-.empty { color: var(--muted); padding: 40px 0 }
+.empty { display: grid; justify-items: center; gap: 12px; padding: 40px 16px; border: 1px dashed var(--line); border-radius: 6px; color: var(--muted); text-align: center }
+.empty p { margin: 0 }
 .site-foot { color: var(--muted); font-size: 12px }
 .site-foot a { color: inherit }
 
@@ -293,7 +336,6 @@ textarea::placeholder { color: var(--faint) }
 .h-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; font-size: 12px; color: var(--muted) }
 .h-meta .link-btn { margin-left: auto }
 .h-row .track { width: 100% }
-.h-row:has(.gone) .track { opacity: .45 }
 .h-empty { color: var(--muted); padding: 24px 16px }
 
 /* Tablet: the tree becomes a sheet behind the Cards button. */
@@ -304,6 +346,7 @@ textarea::placeholder { color: var(--faint) }
   .index { position: fixed; z-index: 41; inset: 0 auto 0 0; width: min(340px, 88vw); max-height: none; padding: calc(env(safe-area-inset-top, 0px) + 16px) 12px 24px; background: var(--surface); border-right: 1px solid var(--line); box-shadow: var(--shadow-up); transform: translateX(-105%); visibility: hidden }
   .index { align-self: stretch; height: 100dvh }
   .index-tools { display: flex; gap: 8px; flex-wrap: wrap }
+  .sheet-head { display: flex; justify-content: space-between; align-items: center; gap: 12px }
   body[data-sheet="index"] .index { transform: none; visibility: visible }
   .wide-only { display: none !important }
   .keys { display: none }
@@ -327,14 +370,28 @@ textarea::placeholder { color: var(--faint) }
   section.page { gap: 8px }
   article.item { border-radius: 0; border-inline: 0 }
   .file-head { flex-wrap: wrap; border-radius: 0; padding: 10px 16px; row-gap: 8px }
+  /* The title and the decision pill share the first line; route and severity a quiet second line.
+     The ::after item is the line break: it takes a whole row, so flex order alone moves the route under. */
+  .file-head h3 { flex: 1 1 0 }
+  .file-head .pill { order: 1 }
+  .file-head::after { content: ""; order: 2; flex-basis: 100%; margin-top: -8px }
+  .file-head .path, .file-head .sev { order: 3; margin-top: -6px }
+  .file-head h3 + .sev::before { display: none }
   .who { display: none }
-  .dec-slot { flex: 1 0 100% }
-  .dec { display: flex; width: 100% }
-  .dec > button { flex: 1; height: 36px; font-size: 14px }
+  .dec-slot, .file-head > .st { display: none }
+  .pill { display: inline-flex }
   .notes { padding: 12px 16px }
   .toolbar { padding: 8px 12px; flex-wrap: nowrap }
-  .seg button { padding: 0 8px }
-  .draw-btn .wide-only { display: none }
+  .toolbar .seg { flex: 1 }
+  .toolbar .seg button { flex: 1; height: 36px; padding: 0 4px; font-size: 14px }
+  .draw-btn { width: 40px; height: 40px; padding: 0; display: inline-grid; place-items: center }
+  .draw-btn svg { display: block }
+  .draw-btn .lbl { display: none }
+  .cap { display: none }
+  .tag { display: block; position: absolute; z-index: 1; top: 6px; padding: 0 6px; border-radius: 4px; background: rgb(31 35 40 / 60%); color: #fff; font-size: 11px; line-height: 18px; font-weight: 600; pointer-events: none }
+  .tag.l { left: 6px } .tag.r { right: 6px }
+  .compare[data-mode="before"] .tag.r, .compare[data-mode="after"] .tag.l { display: none }
+  .zoom-btn { display: inline-grid; place-items: center; position: absolute; z-index: 2; right: 8px; bottom: 8px; width: 40px; height: 40px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); box-shadow: var(--shadow-up); cursor: pointer }
   .stage { padding: 10px 0 0; gap: 6px }
   .cap { padding-inline: 12px }
   .compare, .sbs img { border-radius: 0; box-shadow: 0 0 0 1px var(--line-soft) }
@@ -354,6 +411,8 @@ textarea::placeholder { color: var(--faint) }
 @media (prefers-reduced-motion: no-preference) {
   .chip, .seg button, .grp > button, .nav-sec li a, .ghost, .btn { transition: background-color .12s, color .12s, border-color .12s }
   .index, .drawer { transition: transform .24s cubic-bezier(.16, 1, .3, 1), visibility .24s }
+  /* Visible at once on open: a sheet still hidden for the transition's first frame cannot take focus. */
+  body[data-sheet="index"] .index { transition-property: transform }
 }
 </style>
 </head>
@@ -367,12 +426,18 @@ textarea::placeholder { color: var(--faint) }
     <div class="acts">
       <button type="button" class="ghost wide-only" data-act="history">Past reviews</button>
       <button type="button" class="ghost wide-only" data-act="theme">Theme: <b>Auto</b></button>
-      <button class="btn" id="done" type="button" aria-pressed="false" hidden>Finish review</button>
+      <button class="btn" id="done" type="button" aria-pressed="false" aria-controls="finish-pop" hidden>Finish review</button>
+      <div class="finish-pop" id="finish-pop" role="dialog" aria-labelledby="fp-title" hidden>
+        <h2 id="fp-title"></h2>
+        <ul id="fp-list"></ul>
+        <div class="row"><button type="button" class="btn" data-fp="finish">Finish anyway</button><button type="button" class="btn primary" data-fp="go">Go to first open</button></div>
+      </div>
     </div>
   </div>
 </header>
 <div class="shell">
   <nav class="index" id="index" aria-label="Cards">
+    <div class="sheet-head"><h2 id="idx-title">Cards</h2><button type="button" class="ghost" data-close>Close</button></div>
     <div class="index-tools">
       <button type="button" class="ghost" data-act="history">Past reviews</button>
       <button type="button" class="ghost" data-act="theme">Theme: <b>Auto</b></button>
@@ -395,6 +460,7 @@ textarea::placeholder { color: var(--faint) }
       <p class="lead" id="lead"></p>
       <p class="sync" id="sync" hidden></p>
       <p class="done-note" id="done-note" hidden></p>
+      <p class="local-note" id="local-note" hidden>Local preview: votes and comments work on the board at the agent's link, not in this file.</p>
     </header>
     <div class="board" id="main"></div>
     <footer class="site-foot"><a href="https://github.com/pro100coder/review-board" target="_blank" rel="noopener noreferrer">review-board</a> · <a href="https://github.com/pro100coder/review-board/blob/main/PRIVACY.md" target="_blank" rel="noopener noreferrer">Privacy &amp; abuse</a></footer>
@@ -407,7 +473,7 @@ textarea::placeholder { color: var(--faint) }
   </div>
   <span id="pos" aria-live="polite"></span>
   <span id="pos-name"></span>
-  <span class="keys" aria-hidden="true"><kbd>J</kbd> <kbd>K</kbd> step · <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> decide and move on</span>
+  <span class="keys" aria-hidden="true"><kbd>J</kbd> <kbd>K</kbd> step<span class="k-dec" hidden> · <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> decide and move on</span></span>
   <div class="grp bar-dec" role="group" aria-label="Decision on the current card" hidden>
     <button type="button" data-bv="no" aria-pressed="false" title="Skip (S)">Skip</button>
     <button type="button" data-bv="discuss" aria-pressed="false" title="Discuss (D)">Discuss</button>
@@ -415,6 +481,11 @@ textarea::placeholder { color: var(--faint) }
   </div>
 </nav>
 <div class="scrim" id="scrim" hidden></div>
+<div class="viewer" id="viewer" role="dialog" aria-modal="true" aria-labelledby="v-title" hidden>
+  <div class="v-head"><b id="v-title"></b><button type="button" class="ghost" data-vclose>Close</button></div>
+  <div class="v-scroll"><img id="v-img" alt=""></div>
+  <div class="v-foot"><div class="seg" role="group" aria-label="Shot"><button type="button" data-vs="before" aria-pressed="false">Before</button><button type="button" data-vs="after" aria-pressed="true">After</button></div></div>
+</div>
 <aside class="drawer" id="history" role="dialog" aria-modal="true" aria-labelledby="h-title" hidden>
   <div class="drawer-head"><h2 id="h-title">Past reviews</h2><button type="button" class="ghost" data-close>Close</button></div>
   <p class="drawer-note">Boards opened in this browser, newest first. The server deletes a board 90 days after its last build.</p>
@@ -482,7 +553,13 @@ function stats() {
   document.getElementById("stats").innerHTML =
     `<span><b>${n.total}</b> proposals in <b>${sections(DATA).length}</b> sections</span>` +
     (S.db ? `<span><b>${n.open}</b> open</span><span><b>${comments}</b> comments</span>` : "");
-  for (const c of document.querySelectorAll(".chip")) c.querySelector("span").textContent = DATA.filter((it) => matches(it, c.dataset.f)).length;
+  // A filter that would show nothing is off; the active one stays on so it can always be left.
+  // aria-disabled, not disabled: it stays in the Tab order and is announced as unavailable.
+  for (const c of document.querySelectorAll(".chip")) {
+    const k = DATA.filter((it) => matches(it, c.dataset.f)).length;
+    c.querySelector("span").textContent = k;
+    c.setAttribute("aria-disabled", String(!k && c.dataset.f !== filter));
+  }
   const prog = document.getElementById("progress");
   prog.hidden = !S.db;
   if (S.db) {
@@ -497,14 +574,14 @@ function render() {
   const list = sections(DATA.filter((it) => matches(it)));
   document.getElementById("nav").innerHTML = list.map((p) => `<div class="nav-sec">
       <a class="nav-page" href="#${slug(p.group + "-" + p.page)}">${CHEVRON}${esc(p.page)}</a>
-      <ul>${p.items.map((it) => `<li><a href="#${esc(it.id)}" data-card="${esc(it.id)}"><i class="st"></i><span>${esc(it.element)}</span><em>${esc(SEV[it.severity] ?? it.severity ?? "")}</em></a></li>`).join("")}</ul>
+      <ul>${p.items.map((it) => `<li><a href="#${esc(it.id)}" data-card="${esc(it.id)}"><i class="st"></i><span>${esc(it.element)}</span><b class="vh dec-name"></b><em>${esc(SEV[it.severity] ?? it.severity ?? "")}</em></a></li>`).join("")}</ul>
     </div>`).join("") || `<p class="off">Nothing matches this filter.</p>`;
 
   document.getElementById("main").innerHTML = list.length ? list.map((p) => `
     <section class="page" id="${slug(p.group + "-" + p.page)}">
       <div class="page-head"><h2>${esc(p.page)}</h2><span class="count">${p.items.length}</span></div>
       ${p.items.map(card).join("")}
-    </section>`).join("") : `<p class="empty">Nothing matches this filter. <button type="button" class="link-btn" data-reset>Show all cards</button></p>`;
+    </section>`).join("") : `<div class="empty"><p>Nothing matches this filter.</p><button type="button" class="btn" data-reset>Show all cards</button></div>`;
 
   document.querySelectorAll(".compare").forEach(wire);
   observe();
@@ -514,24 +591,25 @@ function render() {
 
 // Shots that differ in height cannot line up under a slider: everything below the change
 // shifts. Those open side by side; the slider stays one click away.
-const startMode = (it) => (S.drawing.has(it.id) ? "side" : Math.abs(it.bh - it.ah) > 2 * (it.scale ?? 1) ? "side" : "split");
+const startMode = (it) => (S.drawing.has(it.id) ? "after" :Math.abs(it.bh - it.ah) > 2 * (it.scale ?? 1) ? "side" : "split");
 
 function imageBlock(it) {
   const s = it.scale ?? 1;
   const h = Math.max(it.bh, it.ah), w = Math.max(it.bw, it.aw);
   // Shown at the CSS size they were shot at, so a 2x shot stays sharp on a 2x screen.
   const cssW = Math.round(w / s);
-  return `<div class="toolbar"><div class="seg" role="group" aria-label="Comparison mode">${[["before", "Before"], ["split", "Slider"], ["side", "Side by side"], ["after", "After"]].map(([m, l]) =>
+  return `<div class="toolbar"><div class="seg" role="group" aria-label="Comparison mode">${[["before", "Before"], ["split", "Slider"], ["side", "Side<span class=\"wide-only\">&nbsp;by side</span>"], ["after", "After"]].map(([m, l]) =>
         `<button type="button" data-m="${m}" aria-pressed="${m === startMode(it)}">${l}</button>`).join("")}</div>
-      <button type="button" class="draw-btn" aria-pressed="${S.drawing.has(it.id)}" hidden>Mark<span class="wide-only">&nbsp;a spot</span></button></div>
+      <button type="button" class="draw-btn" aria-pressed="${S.drawing.has(it.id)}" aria-label="Mark a spot" hidden><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M11.013 1.427a1.75 1.75 0 0 1 2.474 0l1.086 1.086a1.75 1.75 0 0 1 0 2.474l-8.61 8.61c-.21.21-.47.364-.756.445l-3.251.93a.75.75 0 0 1-.927-.928l.929-3.25c.081-.286.235-.547.445-.758l8.61-8.61Zm.176 4.823L9.75 4.81l-6.286 6.287a.253.253 0 0 0-.064.108l-.558 1.953 1.953-.558a.253.253 0 0 0 .108-.064Zm1.238-3.763a.25.25 0 0 0-.354 0L10.811 3.75l1.439 1.44 1.263-1.263a.25.25 0 0 0 0-.354Z"/></svg><span class="lbl">Mark<span class="wide-only">&nbsp;a spot</span></span></button></div>
     <div class="stage" data-mode="${startMode(it)}">
       <div class="cap" style="max-width:${cssW}px" aria-hidden="true"><span class="l">Before</span><span class="r">After</span></div>
       <div class="compare" data-mode="split" style="max-width:${cssW}px;aspect-ratio:${w}/${h}">
         <img src="${esc(it.before)}" alt="Before: ${esc(it.element)}" loading="lazy" style="width:${(it.bw / w) * 100}%">
         <img class="after" src="${esc(it.after)}" alt="After: ${esc(it.element)}" loading="lazy" style="width:${(it.aw / w) * 100}%">
-        <span class="handle"></span>
+        <span class="handle"></span><span class="tag l" aria-hidden="true">Before</span><span class="tag r" aria-hidden="true">After</span>
         <input type="range" min="0" max="100" value="50" aria-label="Before/after divider: ${esc(it.element)}">
       </div>
+      <button type="button" class="zoom-btn" data-zoom aria-label="Open full size: ${esc(it.element)}"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.75 10a.75.75 0 0 1 .75.75v2.5c0 .138.112.25.25.25h2.5a.75.75 0 0 1 0 1.5h-2.5A1.75 1.75 0 0 1 1 13.25v-2.5a.75.75 0 0 1 .75-.75Zm12.5 0a.75.75 0 0 1 .75.75v2.5A1.75 1.75 0 0 1 13.25 15h-2.5a.75.75 0 0 1 0-1.5h2.5a.25.25 0 0 0 .25-.25v-2.5a.75.75 0 0 1 .75-.75ZM2.75 2.5a.25.25 0 0 0-.25.25v2.5a.75.75 0 0 1-1.5 0v-2.5C1 1.784 1.784 1 2.75 1h2.5a.75.75 0 0 1 0 1.5ZM10.75 1h2.5c.966 0 1.75.784 1.75 1.75v2.5a.75.75 0 0 1-1.5 0v-2.5a.25.25 0 0 0-.25-.25h-2.5a.75.75 0 0 1 0-1.5Z"/></svg></button>
       <div class="sbs" style="max-width:${2 * cssW + 16}px;grid-template-columns:repeat(auto-fit,minmax(min(100%,${Math.min(cssW, 320)}px),1fr))">
         ${[["before", "Before", it.before, it.bw], ["after", "After", it.after, it.aw]].map(([side, label, src, pw]) =>
           `<figure><figcaption>${label}</figcaption><div class="shot" data-side="${side}" style="max-width:${Math.round(pw / s)}px">
@@ -563,7 +641,8 @@ function diffWords(a, b) {
   }
   while (i < A.length) left += A[i].trim() ? `<del>${esc(A[i++])}</del>` : esc(A[i++]);
   while (j < B.length) right += B[j].trim() ? `<ins>${esc(B[j++])}</ins>` : esc(B[j++]);
-  return [left, right];
+  // Changed words next to each other read as one run, not a zebra of separate boxes.
+  return [left.replace(/<\/del>(\s+)<del>/g, "$1"), right.replace(/<\/ins>(\s+)<ins>/g, "$1")];
 }
 
 function textBlock(it) {
@@ -577,10 +656,10 @@ function textBlock(it) {
 function card(it) {
   return `<article class="item" id="${esc(it.id)}"${S.drawing.has(it.id) ? ' data-draw="1"' : ""}>
     <div class="file-head">
-      <i class="st"></i><h3>${esc(it.element)}</h3>
-      <code class="path">${esc(it.route ?? "")}#${esc(it.id)}</code>
+      <i class="st"></i><h3>${esc(it.element)}<span class="vh dec-name"></span></h3>
+      ${it.route ? `<span class="path">${esc(it.route)}</span>` : ""}
       ${it.severity ? `<span class="sev">${SEV[it.severity] ?? esc(it.severity)}</span>` : ""}
-      <span class="who"></span><div class="dec-slot"></div>
+      <span class="who"></span><div class="dec-slot"></div><span class="pill" data-st=""><i class="st"></i><span>Open</span></span>
     </div>
     <div class="notes"><b aria-hidden="true">−</b><p class="was" aria-label="Problem">${esc(it.problem)}</p><b aria-hidden="true">+</b><p aria-label="Change">${esc(it.change)}</p></div>
     ${it.kind === "image" ? imageBlock(it) : textBlock(it)}
@@ -614,19 +693,28 @@ async function paintReviews() {
     art.querySelector(".file-head").dataset.st = d?.status ?? "";
     const link = document.querySelector(`#nav [data-card="${CSS.escape(id)}"]`);
     if (link) link.dataset.st = d?.status ?? "";
+    // The glyph says the decision by colour and shape; this says it in words.
+    const said = S.db ? ` — ${DEC[d?.status] ?? "open"}` : "";
+    art.querySelector("h3 .dec-name").textContent = said;
+    if (link) link.querySelector(".dec-name").textContent = said ? `${said}, ` : " ";
     const form = box.querySelector(".c-form");
     const slot = art.querySelector(".dec-slot"), who = art.querySelector(".who");
     if (!S.db) {
-      slot.innerHTML = `<p class="off">${S.ready ? "Votes and comments work on the board at the agent's link, not in this local file." : "Loading votes…"}</p>`;
+      // Said once under the intro, not on every card.
+      slot.innerHTML = S.ready ? "" : `<p class="off">Loading votes…</p>`;
       who.textContent = "";
       box.querySelector(".c-list").innerHTML = "";
       form.hidden = true;
       continue;
     }
     form.hidden = !S.canWrite;
+    form.querySelector("textarea").placeholder = d?.status === "discuss" ? "What should we discuss?" : "Leave a comment";
     slot.innerHTML = `<div class="dec grp" role="group" aria-label="Decision">${DEC_ORDER.map((v) =>
       `<button type="button" data-v="${v}" aria-pressed="${d?.status === v}" title="${DEC[v]} (${KEY[v]}). Press again to clear." ${S.canWrite ? "" : "disabled"}>${DEC[v]}</button>`).join("")}</div>`;
     who.textContent = d ? `${name(d.by)} · ${when(d.at)}` : S.canWrite ? "" : "View only";
+    const pill = art.querySelector(".pill");
+    pill.dataset.st = d?.status ?? "";
+    pill.lastChild.textContent = d ? DEC[d.status] : "Open";
 
     const list = S.comments[id] ?? [];
     const nums = strokeNumbers(list).out;
@@ -645,6 +733,8 @@ async function paintReviews() {
       el.querySelector("p").textContent = list[i].text;
     });
   }
+  document.getElementById("local-note").hidden = !(S.ready && !S.db);
+  document.querySelector(".k-dec").hidden = !S.db || !S.canWrite;
   updatePos();
 }
 
@@ -686,12 +776,6 @@ function paintDraft(art) {
   if (!draft) return;
   const { total } = strokeNumbers(S.comments[art.id] ?? []);
   form.querySelector("label").textContent = `Mark ${total + 1} on ${draft.side === "before" ? "Before" : "After"}: what is wrong here?`;
-  const stage = art.querySelector(".stage").getBoundingClientRect();
-  const pin = art.querySelector(".pin.pending")?.getBoundingClientRect() ?? stage;
-  const w = Math.min(320, stage.width - 16);
-  form.style.width = `${w}px`;
-  form.style.left = `${Math.max(8, Math.min(pin.left + pin.width / 2 - stage.left - w / 2, stage.width - w - 8))}px`;
-  form.style.top = `${pin.bottom - stage.top + 8}px`;
   form.querySelector(".btn").disabled = !form.querySelector("textarea").value.trim();
 }
 
@@ -713,7 +797,8 @@ function setStageMode(art, mode) {
 
 function setDrawing(art, on) {
   // Kept in state too, so a re-render (filters, live updates) does not drop drawing mode.
-  if (on) { S.drawing.add(art.id); art.dataset.draw = "1"; setStageMode(art, "side"); } else { S.drawing.delete(art.id); delete art.dataset.draw; }
+  // The slider cannot take a stroke: marking starts on After alone, at full width.
+  if (on) { S.drawing.add(art.id); art.dataset.draw = "1"; if (art.querySelector(".stage")?.dataset.mode === "split") setStageMode(art, "after"); } else { S.drawing.delete(art.id); delete art.dataset.draw; }
   art.querySelector(".draw-btn")?.setAttribute("aria-pressed", String(on));
 }
 
@@ -772,8 +857,8 @@ function wire(cmp) {
   const art = cmp.closest("article");
   art.querySelector(".seg").addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b) return;
-    // Drawing happens on the side-by-side view; leaving it ends drawing.
-    if (b.dataset.m !== "side") setDrawing(art, false);
+    // Drawing happens on Before, After or side by side; the slider ends it.
+    if (b.dataset.m === "split") setDrawing(art, false);
     setStageMode(art, b.dataset.m);
   });
 }
@@ -805,6 +890,13 @@ function showError(box, e) {
 async function decideAndGo(id, v) {
   const list = cards(), next = list[list.findIndex((a) => a.id === id) + 1]?.id;
   await decide(id, v);
+  // Discuss needs words: stay on the card and open its comment box instead of moving on.
+  if (dec(id) === "discuss") {
+    const ta = document.querySelector(`.c-form[data-id="${CSS.escape(id)}"] textarea`);
+    ta?.closest(".review").scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    ta?.focus({ preventScroll: true });
+    return;
+  }
   const el = next && dec(id) && document.getElementById(next);
   if (el) el.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
 }
@@ -877,7 +969,7 @@ function setFilter(f) {
   render();
 }
 document.querySelector(".filters").addEventListener("click", (e) => {
-  const b = e.target.closest(".chip"); if (b) setFilter(b.dataset.f);
+  const b = e.target.closest(".chip"); if (b && b.getAttribute("aria-disabled") !== "true") setFilter(b.dataset.f);
 });
 
 // Stepping: the current card is the last one whose top has reached the band under the top bar;
@@ -901,7 +993,7 @@ function updatePos() {
   document.getElementById("pos-short").textContent = n ? `${Math.max(1, i + 1)}/${n}` : "";
   document.body.classList.toggle("scrolled", scrollY > 64);
   const cur = focusCard();
-  document.getElementById("pos-name").textContent = i >= 0 ? cur?.querySelector("h3")?.textContent ?? "" : "";
+  document.getElementById("pos-name").textContent = i >= 0 ? cur?.querySelector("h3")?.firstChild?.textContent ?? "" : "";
   document.querySelectorAll("#nav [data-card]").forEach((a) => a.classList.toggle("active", a.dataset.card === cur?.id));
   const bar = document.querySelector(".bar-dec");
   bar.hidden = !S.db || !S.canWrite || !cur;
@@ -932,6 +1024,7 @@ const STEP_KEYS = { j: 1, о: 1, k: -1, л: -1 };
 const DEC_KEYS = { a: "yes", ф: "yes", s: "no", ы: "no", d: "discuss", в: "discuss" };
 document.addEventListener("keydown", async (e) => {
   if (e.key === "Escape") {
+    if (!viewer.hidden) { history.back(); return; }
     if (document.body.dataset.sheet) { closeSheets(); return; }
     // Esc first drops the open mark, then leaves drawing mode.
     const open = S.draft && document.getElementById(S.draft.id);
@@ -939,7 +1032,7 @@ document.addEventListener("keydown", async (e) => {
     document.querySelectorAll('article[data-draw="1"]').forEach((a) => setDrawing(a, false));
     return;
   }
-  if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest("input, textarea, select, [contenteditable]") || document.body.dataset.sheet) return;
+  if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest("input, textarea, select, [contenteditable]") || document.body.dataset.sheet || !viewer.hidden) return;
   const key = e.key.toLowerCase();
   if (key in STEP_KEYS) step(STEP_KEYS[key]);
   const v = DEC_KEYS[key], cur = focusCard();
@@ -948,20 +1041,72 @@ document.addEventListener("keydown", async (e) => {
   }
 });
 
+// Viewer: one shot at the size it was taken, so a desktop screenshot stays readable on a phone.
+// It takes a history entry, so the phone's Back closes it.
+const viewer = document.getElementById("viewer");
+let vItem = null, vOpener = null;
+function showShot(side) {
+  const img = document.getElementById("v-img");
+  img.src = vItem[side];
+  img.width = Math.round((side === "before" ? vItem.bw : vItem.aw) / (vItem.scale ?? 1));
+  img.alt = `${side === "before" ? "Before" : "After"}: ${vItem.element}`;
+  viewer.querySelectorAll("[data-vs]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.vs === side)));
+}
+function openViewer(id, side, opener) {
+  vItem = DATA.find((x) => x.id === id); vOpener = opener;
+  document.getElementById("v-title").textContent = vItem.element;
+  showShot(side);
+  viewer.hidden = false;
+  behindViewer(true);
+  history.pushState({ viewer: 1 }, "");
+  viewer.querySelector("[data-vclose]").focus();
+}
+function closeViewer() { viewer.hidden = true; behindViewer(false); vOpener?.focus(); }
+// A modal: Tab and screen readers stay inside the viewer while it is open.
+const behindViewer = (on) => document.querySelectorAll(".bar, .shell, .stepper").forEach((el) => (el.inert = on));
+addEventListener("popstate", () => { if (!viewer.hidden) closeViewer(); });
+viewer.addEventListener("click", (e) => {
+  if (e.target.closest("[data-vclose]")) history.back();
+  const b = e.target.closest("[data-vs]"); if (b) showShot(b.dataset.vs);
+});
+main.addEventListener("click", (e) => {
+  const z = e.target.closest("[data-zoom]"); if (!z) return;
+  const art = z.closest("article"), mode = art.querySelector(".stage").dataset.mode;
+  openViewer(art.id, mode === "before" ? "before" : "after", z);
+});
+
 // Sheets: the index (narrow screens) and past reviews.
+// A sheet is a modal dialog: everything behind it is inert, so Tab and a screen reader stay inside,
+// and closing it puts focus back on the button that opened it.
+let opener = null;
+const BEHIND = { index: [".bar", "main", ".stepper"], history: [".bar", ".shell", ".stepper"] };
 function openSheet(name) {
+  // Past reviews opened from the Cards sheet returns focus to the Cards button, not to a hidden one.
+  const from = document.body.dataset.sheet ? opener : document.activeElement;
+  if (document.body.dataset.sheet) closeSheets(false);
+  opener = from;
   document.body.dataset.sheet = name;
   document.getElementById("scrim").hidden = false;
+  for (const sel of BEHIND[name]) document.querySelector(sel).inert = true;
+  const idx = document.getElementById("index");
+  if (name === "index") { idx.setAttribute("role", "dialog"); idx.setAttribute("aria-modal", "true"); idx.setAttribute("aria-labelledby", "idx-title"); idx.querySelector("[data-close]").focus(); }
   if (name === "history") { paintHistory(); document.getElementById("history").hidden = false; document.querySelector("#history [data-close]").focus(); }
 }
-function closeSheets() {
+function closeSheets(refocus = true) {
   delete document.body.dataset.sheet;
   document.getElementById("scrim").hidden = true;
   document.getElementById("history").hidden = true;
+  document.querySelectorAll("[inert]").forEach((el) => (el.inert = false));
+  const idx = document.getElementById("index");
+  for (const a of ["role", "aria-modal", "aria-labelledby"]) idx.removeAttribute(a);
+  if (refocus && opener?.isConnected) opener.focus();
+  opener = null;
 }
-document.getElementById("scrim").addEventListener("click", closeSheets);
-document.querySelector("#history [data-close]").addEventListener("click", closeSheets);
-document.getElementById("index").addEventListener("click", (e) => { if (e.target.closest("#nav a") && document.body.dataset.sheet === "index") closeSheets(); });
+document.getElementById("scrim").addEventListener("click", () => closeSheets());
+document.querySelector("#history [data-close]").addEventListener("click", () => closeSheets());
+document.querySelector("#index [data-close]").addEventListener("click", () => closeSheets());
+// Following a card link moves focus to that card, not back to the Cards button.
+document.getElementById("index").addEventListener("click", (e) => { if (e.target.closest("#nav a") && document.body.dataset.sheet === "index") closeSheets(false); });
 
 // Theme: Auto follows the system; the choice is kept in this browser.
 const THEMES = ["auto", "light", "dark"];
@@ -999,10 +1144,10 @@ function paintHistory() {
     const pct = (k) => (b.items ? (b[k] / b.items) * 100 : 0);
     return `<li class="h-row"${href === here() ? ' aria-current="page"' : ""}>
       <div class="h-top">${gone ? `<span class="gone">${esc(b.title)}</span>` : `<a href="${esc(href)}">${esc(b.title)}</a>`}
-        ${href === here() ? '<span class="h-state">Open now</span>' : b.done ? `<span class="h-state done" data-st="yes"><i class="st"></i>Done ${day(b.done)}</span>` : '<span class="h-state">In progress</span>'}</div>
-      <div class="track" aria-hidden="true"><i class="p-yes" style="width:${pct("yes")}%"></i><i class="p-no" style="width:${pct("no")}%"></i><i class="p-discuss" style="width:${pct("discuss")}%"></i></div>
+        ${href === here() ? '<span class="h-state">Open now</span>' : gone ? '<span class="h-state">Deleted</span>' : b.done ? `<span class="h-state done" data-st="yes"><i class="st"></i>Done ${day(b.done)}</span>` : '<span class="h-state">In progress</span>'}</div>
+      ${gone ? "" : `<div class="track" aria-hidden="true"><i class="p-yes" style="width:${pct("yes")}%"></i><i class="p-no" style="width:${pct("no")}%"></i><i class="p-discuss" style="width:${pct("discuss")}%"></i></div>`}
       <div class="h-meta"><span>${decided} of ${b.items} decided</span><span>${b.yes} apply</span><span>Opened ${day(b.seen)}</span>
-        <span>${gone ? "Deleted by the server" : b.expires ? `Kept until ${day(b.expires)}` : ""}</span>
+        <span>${!gone && b.expires ? `Kept until ${day(b.expires)}` : ""}</span>
         <button type="button" class="link-btn" data-forget="${esc(href)}">Forget</button></div>
     </li>`;
   }).join("") : `<li class="h-empty">Boards you open in this browser show up here.</li>`;
@@ -1056,11 +1201,31 @@ async function connect() {
     note.textContent = done ? `Review finished ${when(done.data().at)}. Press Finished to reopen it.` : "Press Finish review in the top bar when you have gone through every card.";
     remember();
   }, failed);
-  doneBtn.onclick = async () => {
+  const pop = document.getElementById("finish-pop");
+  const finish = async () => {
+    pop.hidden = true;
     const ref = db.collection("state").doc("done");
     try { doneBtn.getAttribute("aria-pressed") === "true" ? await ref.delete() : await ref.set({ at: Date.now() }); }
     catch { failed(); }
   };
+  // Open cards first get a check: the agent acts on Finish, and a forgotten card would read as "no".
+  const open = () => DATA.filter((it) => !dec(it.id));
+  doneBtn.onclick = () => {
+    if (!pop.hidden) { pop.hidden = true; return; }
+    const left = open();
+    if (doneBtn.getAttribute("aria-pressed") === "true" || !left.length) { finish(); return; }
+    document.getElementById("fp-title").textContent = `${left.length} ${left.length === 1 ? "card is" : "cards are"} still open`;
+    document.getElementById("fp-list").innerHTML = left.map((it) => `<li><a href="#${esc(it.id)}"><i class="st"></i><span>${esc(it.element)}</span></a></li>`).join("");
+    pop.hidden = false;
+    pop.querySelector('[data-fp="go"]').focus();
+  };
+  pop.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-fp], a"); if (!b) return;
+    if (b.dataset.fp === "finish") { finish(); return; }
+    pop.hidden = true;
+    if (b.dataset.fp === "go") document.getElementById(open()[0]?.id)?.scrollIntoView({ block: "start" });
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !pop.hidden) { pop.hidden = true; doneBtn.focus(); } });
   render();
 }
 

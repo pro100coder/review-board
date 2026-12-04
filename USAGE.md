@@ -31,12 +31,12 @@ The agent restates the goal and the review aspects in one line and creates `desi
 
 **A card** shows the element, the problem and the proposal. A visual card has four modes: Before, Slider (a slider over the two screenshots), Side by side and After. A text card shows two blocks, Now and Proposed, with a word diff.
 
-**Decision.** Each card has three buttons in its header: Skip, Discuss, Apply. A decision scrolls on to the next card; click the selected one again to clear it. The bar at the bottom of the screen has the same buttons for the card you are looking at, and the A, S and D keys apply, skip or discuss it the same way.
+**Decision.** Each card has three buttons in its header: Skip, Discuss, Apply. Apply and Skip scroll on to the next card; Discuss stays on the card and opens its comment box, so you can say what to discuss. Click the selected one again to clear it. The bar at the bottom of the screen has the same buttons for the card you are looking at, and the A, S and D keys apply, skip or discuss it the same way.
 
 **Comments.** Use the comment box for details like "yes, but a darker color". Send with ⌘/Ctrl+Enter or the Comment button. The agent receives the text verbatim and follows it when implementing.
 
 **Marks** show which spot of a screenshot a remark is about.
-1. Press Mark.
+1. Press Mark. The card shows After alone at full width (or Before, if you pick it); Side by side works too.
 2. Circle the spot on Before or After, or click a point.
 3. Write what is wrong (a mark cannot be saved without a comment) and press Save.
 
@@ -45,9 +45,9 @@ Each mark gets its own number. Esc closes an unfinished mark; a second Esc turns
 **Navigation.**
 - The list on the left: every card by section, with its decision. Filters above it: All, Open (no decision yet), High, Apply, Skip, Discuss.
 - Previous / Next in the bar at the bottom, or the K and J keys.
-- On a phone the list opens from Cards at the top left, and the bottom bar stays under your thumb.
+- On a phone the list opens from Cards at the top left, and the bottom bar stays under your thumb. A card there shows its decision as a pill next to its title; you decide in the bottom bar. The button in the corner of a screenshot opens it full size, to pan and zoom, with a Before / After switch.
 
-**Finish review** at the top: press it when you have gone through every card. Press again to clear it.
+**Finish review** at the top: press it when you have gone through every card. If some cards are still open, it lists them first: go to the first one or press Finish anyway. Press again to clear it.
 
 **Theme.** Auto follows your system; Theme switches to Light or Dark, and this browser remembers the choice.
 
