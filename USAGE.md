@@ -45,7 +45,7 @@ Each mark gets its own number. Esc closes an unfinished mark; a second Esc turns
 **Navigation.**
 - The list on the left: every card by section, with its decision. Filters above it: All, Open (no decision yet), High, Apply, Skip, Discuss.
 - Previous / Next in the bar at the bottom, or the K and J keys.
-- On a phone the list opens from Cards at the top left, and the bottom bar stays under your thumb.
+- On a phone the list opens from Cards at the top left, and the bottom bar stays under your thumb. A card there shows its decision as a pill next to its title; you decide in the bottom bar. The button in the corner of a screenshot opens it full size, to pan and zoom, with a Before / After switch.
 
 **Finish review** at the top: press it when you have gone through every card. If some cards are still open, it lists them first: go to the first one or press Finish anyway. Press again to clear it.
 
