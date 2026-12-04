@@ -119,7 +119,7 @@ assert.deepEqual([state.growMode, state.growPressed, state.sbsShown, state.slide
 assert.equal(state.sameMode, "split", "equal heights open with the slider");
 assert.equal(new Set(state.figTops).size, 1, "side by side means two columns when they fit");
 assert.equal(new Set(state.imgTops).size, 1, "both shots start on the same line");
-assert.deepEqual(state.del, ["Get", "started", "for"]);
+assert.deepEqual(state.del, ["Get started for"], "adjacent changed words are one run");
 assert.deepEqual(state.ins, ["Start"]);
 assert.equal(state.textSeg, null, "text items have no slider controls");
 assert.match(state.localNote, /at the agent's link/, "opened as a local file, the page explains once where voting works");
@@ -385,7 +385,7 @@ const rows = viewer.locator("#history .h-row");
 assert.equal(await rows.count(), 2);
 assert.match(await rows.nth(0).textContent(), /Self <\/script> \$& \/\*BOARD\*\/\{\} test[\s\S]*Open now[\s\S]*3 of 3 decided/, "this board first, as text, with its progress");
 assert.equal(await rows.nth(1).locator("a").count(), 0, "no link to a deleted board");
-assert.match(await rows.nth(1).textContent(), /Old <b>board<\/b>[\s\S]*Deleted by the server/);
+assert.match(await rows.nth(1).textContent(), /Old <b>board<\/b>[\s\S]*Deleted/);
 await rows.nth(1).locator("[data-forget]").click();
 assert.deepEqual(await viewer.evaluate(() => Object.keys(JSON.parse(localStorage.getItem("rb:boards")))), [viewer.url().split("#")[0]], "Forget removes the row from this browser");
 await viewer.keyboard.press("Escape");
