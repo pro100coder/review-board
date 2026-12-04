@@ -1,6 +1,6 @@
 {
   "name": "review-board",
-  "version": "0.261203.3",
+  "version": "0.261204.1",
   "description": "Your AI agent proposes, you decide: before/after cards on a shareable web board, Apply / Skip / Discuss on each, and only what you approve gets implemented.",
   "author": { "name": "Pavel Busel", "url": "https://github.com/pro100coder" },
   "homepage": "https://github.com/pro100coder/review-board",
