@@ -121,7 +121,9 @@ body.scrolled .crumb { opacity: 1 }
 .filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--btn) }
 .chip { height: 30px; border: 0; border-right: 1px solid var(--line-soft); border-bottom: 1px solid var(--line-soft); background: var(--btn); color: var(--muted); font-size: 12px; font-weight: 500; cursor: pointer; display: flex; gap: 6px; align-items: center; justify-content: center; padding: 0 6px; white-space: nowrap }
 .chip:nth-child(3n) { border-right: 0 } .chip:nth-child(n+4) { border-bottom: 0 }
-.chip:hover { background: var(--btn-hover); color: var(--ink) }
+.chip:hover:not([aria-disabled="true"]) { background: var(--btn-hover); color: var(--ink) }
+.chip[aria-disabled="true"] { color: var(--faint); cursor: default }
+.chip[aria-disabled="true"] span { background: transparent; color: var(--faint) }
 .chip span { display: inline-grid; place-items: center; min-width: 18px; height: 16px; padding: 0 5px; border-radius: 999px; background: var(--sel); color: var(--muted); font-size: 11px; line-height: 1 }
 .chip[aria-pressed="true"] { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: inset 0 -2px 0 var(--ink) }
 .chip[aria-pressed="true"] span { color: var(--ink) }
@@ -162,7 +164,7 @@ article.item { background: var(--surface); border: 1px solid var(--line); border
 article.item[data-dec="no"] .stage, article.item[data-dec="no"] .textcmp { opacity: .6 }
 .file-head { display: flex; align-items: center; gap: 8px; min-height: 48px; padding: 8px 8px 8px 16px; background: var(--head); border-bottom: 1px solid var(--line); border-radius: 5px 5px 0 0 }
 .file-head h3 { min-width: 0; margin: 0; font-size: 14px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere }
-.file-head .path { min-width: 0; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.file-head .path { min-width: 0; font: 12px var(--mono); color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .file-head .sev { font-size: 12px; color: var(--muted); white-space: nowrap }
 .file-head .sev::before { content: "·"; margin-right: 8px; color: var(--faint) }
 .who { margin-left: auto; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0 }
@@ -230,8 +232,8 @@ textarea::placeholder { color: var(--faint) }
 .textcmp > div + div { border-left: 1px solid var(--line-soft) }
 .textcmp b { font: 400 13px/22px var(--mono); color: var(--faint) }
 .textcmp .t { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 22px }
-.textcmp del { background: var(--del); text-decoration: none; border-radius: 3px }
-.textcmp ins { background: var(--add); text-decoration: none; border-radius: 3px }
+.textcmp del { background: var(--del); text-decoration: none; border-radius: 3px; padding: 1px 0; -webkit-box-decoration-break: clone; box-decoration-break: clone }
+.textcmp ins { background: var(--add); text-decoration: none; border-radius: 3px; padding: 1px 0; -webkit-box-decoration-break: clone; box-decoration-break: clone }
 .foot { padding: 8px 16px; border-top: 1px solid var(--line-soft); font: 12px var(--mono); color: var(--muted); overflow-wrap: anywhere }
 
 /* Thread: one bordered box, a comment per row, the reply box as its footer. */
@@ -256,7 +258,8 @@ textarea::placeholder { color: var(--faint) }
 .c-form textarea { flex: 1; min-width: 0; min-height: 32px }
 .err { margin: 8px 0 0; font-size: 12px; color: var(--no) }
 .off { margin: 0; color: var(--muted) }
-.empty { color: var(--muted); padding: 40px 0 }
+.empty { display: grid; justify-items: center; gap: 12px; padding: 40px 16px; border: 1px dashed var(--line); border-radius: 6px; color: var(--muted); text-align: center }
+.empty p { margin: 0 }
 .site-foot { color: var(--muted); font-size: 12px }
 .site-foot a { color: inherit }
 
@@ -293,7 +296,6 @@ textarea::placeholder { color: var(--faint) }
 .h-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; font-size: 12px; color: var(--muted) }
 .h-meta .link-btn { margin-left: auto }
 .h-row .track { width: 100% }
-.h-row:has(.gone) .track { opacity: .45 }
 .h-empty { color: var(--muted); padding: 24px 16px }
 
 /* Tablet: the tree becomes a sheet behind the Cards button. */
@@ -327,7 +329,12 @@ textarea::placeholder { color: var(--faint) }
   section.page { gap: 8px }
   article.item { border-radius: 0; border-inline: 0 }
   .file-head { flex-wrap: wrap; border-radius: 0; padding: 10px 16px; row-gap: 8px }
-  .file-head h3 { flex: 1 1 0 }
+  /* The title takes the first line; route and severity share a quiet second line under it. */
+  .file-head h3 { flex: 1 1 calc(100% - 32px) }
+  .file-head .path { margin: -6px 0 0 24px }
+  .file-head .sev { margin-top: -6px }
+  .file-head h3 + .sev { margin-left: 24px }
+  .file-head h3 + .sev::before { display: none }
   .who { display: none }
   .dec-slot { flex: 1 0 100% }
   .dec { display: flex; width: 100% }
@@ -483,7 +490,13 @@ function stats() {
   document.getElementById("stats").innerHTML =
     `<span><b>${n.total}</b> proposals in <b>${sections(DATA).length}</b> sections</span>` +
     (S.db ? `<span><b>${n.open}</b> open</span><span><b>${comments}</b> comments</span>` : "");
-  for (const c of document.querySelectorAll(".chip")) c.querySelector("span").textContent = DATA.filter((it) => matches(it, c.dataset.f)).length;
+  // A filter that would show nothing is off; the active one stays on so it can always be left.
+  // aria-disabled, not disabled: it stays in the Tab order and is announced as unavailable.
+  for (const c of document.querySelectorAll(".chip")) {
+    const k = DATA.filter((it) => matches(it, c.dataset.f)).length;
+    c.querySelector("span").textContent = k;
+    c.setAttribute("aria-disabled", String(!k && c.dataset.f !== filter));
+  }
   const prog = document.getElementById("progress");
   prog.hidden = !S.db;
   if (S.db) {
@@ -505,7 +518,7 @@ function render() {
     <section class="page" id="${slug(p.group + "-" + p.page)}">
       <div class="page-head"><h2>${esc(p.page)}</h2><span class="count">${p.items.length}</span></div>
       ${p.items.map(card).join("")}
-    </section>`).join("") : `<p class="empty">Nothing matches this filter. <button type="button" class="link-btn" data-reset>Show all cards</button></p>`;
+    </section>`).join("") : `<div class="empty"><p>Nothing matches this filter.</p><button type="button" class="btn" data-reset>Show all cards</button></div>`;
 
   document.querySelectorAll(".compare").forEach(wire);
   observe();
@@ -564,7 +577,8 @@ function diffWords(a, b) {
   }
   while (i < A.length) left += A[i].trim() ? `<del>${esc(A[i++])}</del>` : esc(A[i++]);
   while (j < B.length) right += B[j].trim() ? `<ins>${esc(B[j++])}</ins>` : esc(B[j++]);
-  return [left, right];
+  // Changed words next to each other read as one run, not a zebra of separate boxes.
+  return [left.replace(/<\/del>(\s+)<del>/g, "$1"), right.replace(/<\/ins>(\s+)<ins>/g, "$1")];
 }
 
 function textBlock(it) {
@@ -579,7 +593,7 @@ function card(it) {
   return `<article class="item" id="${esc(it.id)}"${S.drawing.has(it.id) ? ' data-draw="1"' : ""}>
     <div class="file-head">
       <i class="st"></i><h3>${esc(it.element)}</h3>
-      <code class="path">${esc(it.route ?? "")}#${esc(it.id)}</code>
+      ${it.route ? `<span class="path">${esc(it.route)}</span>` : ""}
       ${it.severity ? `<span class="sev">${SEV[it.severity] ?? esc(it.severity)}</span>` : ""}
       <span class="who"></span><div class="dec-slot"></div>
     </div>
@@ -878,7 +892,7 @@ function setFilter(f) {
   render();
 }
 document.querySelector(".filters").addEventListener("click", (e) => {
-  const b = e.target.closest(".chip"); if (b) setFilter(b.dataset.f);
+  const b = e.target.closest(".chip"); if (b && b.getAttribute("aria-disabled") !== "true") setFilter(b.dataset.f);
 });
 
 // Stepping: the current card is the last one whose top has reached the band under the top bar;
@@ -1000,10 +1014,10 @@ function paintHistory() {
     const pct = (k) => (b.items ? (b[k] / b.items) * 100 : 0);
     return `<li class="h-row"${href === here() ? ' aria-current="page"' : ""}>
       <div class="h-top">${gone ? `<span class="gone">${esc(b.title)}</span>` : `<a href="${esc(href)}">${esc(b.title)}</a>`}
-        ${href === here() ? '<span class="h-state">Open now</span>' : b.done ? `<span class="h-state done" data-st="yes"><i class="st"></i>Done ${day(b.done)}</span>` : '<span class="h-state">In progress</span>'}</div>
-      <div class="track" aria-hidden="true"><i class="p-yes" style="width:${pct("yes")}%"></i><i class="p-no" style="width:${pct("no")}%"></i><i class="p-discuss" style="width:${pct("discuss")}%"></i></div>
+        ${href === here() ? '<span class="h-state">Open now</span>' : gone ? '<span class="h-state">Deleted</span>' : b.done ? `<span class="h-state done" data-st="yes"><i class="st"></i>Done ${day(b.done)}</span>` : '<span class="h-state">In progress</span>'}</div>
+      ${gone ? "" : `<div class="track" aria-hidden="true"><i class="p-yes" style="width:${pct("yes")}%"></i><i class="p-no" style="width:${pct("no")}%"></i><i class="p-discuss" style="width:${pct("discuss")}%"></i></div>`}
       <div class="h-meta"><span>${decided} of ${b.items} decided</span><span>${b.yes} apply</span><span>Opened ${day(b.seen)}</span>
-        <span>${gone ? "Deleted by the server" : b.expires ? `Kept until ${day(b.expires)}` : ""}</span>
+        <span>${!gone && b.expires ? `Kept until ${day(b.expires)}` : ""}</span>
         <button type="button" class="link-btn" data-forget="${esc(href)}">Forget</button></div>
     </li>`;
   }).join("") : `<li class="h-empty">Boards you open in this browser show up here.</li>`;
