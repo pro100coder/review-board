@@ -4,7 +4,8 @@
 //                                               withhold the url; prints when the server deletes the board
 //   decisions <review_dir>                      the owner's votes, comments and marks, read from the server
 // Env: REVIEW_BOARD_ROOT (review dirs must live under it), REVIEW_BOARD_URL (the board server, the public
-// one by default) and REVIEW_BOARD_TOKEN (optional: a server's admin token, which skips its public limits).
+// one by default) and REVIEW_BOARD_TOKEN (optional: the token from the server's /auth/ page, which makes
+// boards private and allows live prototypes, or a server's admin token, which also skips its limits).
 import { readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { buildBoard, getDecisions, initBoard, inRoot, readJson } from "./board.mjs";
@@ -15,7 +16,9 @@ const USAGE = "usage: init <review_dir> <title> '<groups json>' | build|decision
 async function call(cfg, method, p, { body, auth } = {}) {
 	let r;
 	try {
-		r = await fetch(`${cfg.url}/api/boards${p}`, { method, body, headers: auth ? { authorization: `Bearer ${auth}` } : {} });
+		// Uploads carry the token too: it adopts a board made without one (needed for live prototypes).
+		const claim = method === "PUT" && cfg.token ? { "x-review-board-token": cfg.token } : {};
+		r = await fetch(`${cfg.url}/api/boards${p}`, { method, body, headers: { ...claim, ...(auth && { authorization: `Bearer ${auth}` }) } });
 	} catch (e) {
 		throw new Error(`cannot reach the board server ${cfg.url} (REVIEW_BOARD_URL): ${e.cause?.message ?? e.message}`);
 	}
@@ -38,11 +41,17 @@ async function newBoard(cfg, file, board) {
 	return board;
 }
 
-// Images first, the data last: the published page never points at images not uploaded yet.
+// Files first, the data last: the published page never points at files not uploaded yet.
 async function upload(cfg, dir, { id, key }) {
 	const out = path.join(dir, "out");
-	const imgs = await readdir(path.join(out, "img"));
-	await Promise.all(imgs.map(async (f) => call(cfg, "PUT", `/${id}/img/${f}`, { body: await readFile(path.join(out, "img", f)), auth: key })));
+	const send = (sub) => async (f) => call(cfg, "PUT", `/${id}/${sub}/${f}`, { body: await readFile(path.join(out, sub, f)), auth: key });
+	await Promise.all((await readdir(path.join(out, "img"))).map(send("img")));
+	// The images just went in, so the board exists: a 404 here is a server without proto/ routes, and
+	// must not read as an expired board (that would make a new board on every build).
+	await Promise.all((await readdir(path.join(out, "proto"))).map(send("proto"))).catch((e) => {
+		if (e.status === 404) throw new Error(`the board server ${cfg.url} does not take live prototypes: update it (SELF-HOSTING.md) or remove live from the manifest`);
+		throw e;
+	});
 	return call(cfg, "PUT", `/${id}/board.json`, { body: await readFile(path.join(out, "board.json")), auth: key });
 }
 
@@ -72,8 +81,11 @@ export async function run([cmd, reviewDir, title, groups], { root = process.env.
 		if (cmd === "build") {
 			const r = await buildBoard(dir);
 			if (r.errors.length) return { code: 1, out: r };
-			const { board, expires } = await publish(cfg, dir);
-			return ok({ url: `${cfg.url}/b/${board.id}/`, expires, ...r });
+			// Checked here, before a board is made: the server refuses prototypes on anonymous boards.
+			if (!cfg.token && (await readdir(path.join(dir, "out", "proto"))).length)
+				throw new Error(`live prototypes need you signed in: open ${cfg.url}/auth/, sign in with GitHub and put the token into ~/.config/review-board/env as REVIEW_BOARD_TOKEN`);
+			const { board, expires, private: closed = false } = await publish(cfg, dir);
+			return ok({ url: `${cfg.url}/b/${board.id}/`, expires, private: closed, ...r });
 		}
 		if (cmd !== "decisions") throw new Error(USAGE);
 		const { id, key } = await readJson(path.join(dir, "board.json"));

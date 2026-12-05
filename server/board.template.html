@@ -196,6 +196,7 @@ article.item[data-dec="no"] .stage, article.item[data-dec="no"] .textcmp { opaci
 .v-head b { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .v-scroll { overflow: auto; display: grid; align-items: center; touch-action: pan-x pan-y pinch-zoom; overscroll-behavior: contain }
 .v-scroll img { display: block; max-width: none }
+.v-scroll img[hidden] { display: none }
 .v-foot { display: flex; justify-content: center; padding: 8px 12px calc(env(safe-area-inset-bottom, 0px) + 8px); background: var(--head); border-top: 1px solid var(--line) }
 .v-foot .seg button { height: 36px; min-width: 96px; font-size: 14px }
 .dec-slot .off { font-size: 12px }
@@ -210,6 +211,10 @@ article.item[data-dec="no"] .stage, article.item[data-dec="no"] .textcmp { opaci
 .seg button:hover { color: var(--ink) }
 .seg button[aria-pressed="true"] { background: var(--surface); color: var(--ink); font-weight: 600; box-shadow: 0 0 0 1px var(--line) }
 .draw-btn { height: 28px; line-height: 26px; padding: 0 10px; font-size: 12px }
+.t-acts { display: flex; gap: 8px; margin-left: auto }
+.live-btn { height: 28px; line-height: 26px; padding: 0 10px; font-size: 12px }
+/* The prototype at the width it was made for; it scrolls inside its own frame. */
+.v-scroll iframe { display: block; width: 100%; height: 100%; border: 0; background: #fff; justify-self: center }
 .draw-btn[aria-pressed="true"] { border-color: var(--link); color: var(--link); background: var(--surface) }
 
 .stage { position: relative; background: var(--stage); border-top: 1px solid var(--line-soft); padding: 12px 16px 16px; display: grid; justify-items: center; gap: 6px }
@@ -264,6 +269,7 @@ textarea:focus-visible { outline: 2px solid var(--link); outline-offset: -1px; b
 textarea::placeholder { color: var(--faint) }
 
 .textcmp { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--line-soft) }
+.textcmp.single { grid-template-columns: minmax(0, 1fr) }
 .textcmp > div { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 4px; padding: 12px 16px; min-width: 0 }
 .textcmp > div + div { border-left: 1px solid var(--line-soft) }
 .textcmp b { font: 400 13px/22px var(--mono); color: var(--faint) }
@@ -385,6 +391,7 @@ article[data-dec="discuss"] .thread:not(:has(.comment)) .c-form { background: va
   .toolbar .seg { flex: 1 }
   .toolbar .seg button { flex: 1; height: 36px; padding: 0 4px; font-size: 14px }
   .draw-btn { width: 40px; height: 40px; padding: 0; display: inline-grid; place-items: center }
+  .live-btn { height: 40px; line-height: 38px }
   .draw-btn svg { display: block }
   .draw-btn .lbl { display: none }
   .cap { display: none }
@@ -426,6 +433,7 @@ article[data-dec="discuss"] .thread:not(:has(.comment)) .c-form { background: va
     <div class="acts">
       <button type="button" class="ghost wide-only" data-act="history">Past reviews</button>
       <button type="button" class="ghost wide-only" data-act="theme">Theme: <b>Auto</b></button>
+      <button type="button" class="ghost" id="access" aria-pressed="false" hidden></button>
       <button class="btn" id="done" type="button" aria-pressed="false" aria-controls="finish-pop" hidden>Finish review</button>
       <div class="finish-pop" id="finish-pop" role="dialog" aria-labelledby="fp-title" hidden>
         <h2 id="fp-title"></h2>
@@ -484,7 +492,7 @@ article[data-dec="discuss"] .thread:not(:has(.comment)) .c-form { background: va
 <div class="viewer" id="viewer" role="dialog" aria-modal="true" aria-labelledby="v-title" hidden>
   <div class="v-head"><b id="v-title"></b><button type="button" class="ghost" data-vclose>Close</button></div>
   <div class="v-scroll"><img id="v-img" alt=""></div>
-  <div class="v-foot"><div class="seg" role="group" aria-label="Shot"><button type="button" data-vs="before" aria-pressed="false">Before</button><button type="button" data-vs="after" aria-pressed="true">After</button></div></div>
+  <div class="v-foot"><div class="seg" role="group" aria-label="Shot"><button type="button" data-vs="before" aria-pressed="false">Before</button><button type="button" data-vs="after" aria-pressed="true">After</button><button type="button" data-vs="live" aria-pressed="false">Live</button></div></div>
 </div>
 <aside class="drawer" id="history" role="dialog" aria-modal="true" aria-labelledby="h-title" hidden>
   <div class="drawer-head"><h2 id="h-title">Past reviews</h2><button type="button" class="ghost" data-close>Close</button></div>
@@ -591,28 +599,30 @@ function render() {
 
 // Shots that differ in height cannot line up under a slider: everything below the change
 // shifts. Those open side by side; the slider stays one click away.
-const startMode = (it) => (S.drawing.has(it.id) ? "after" :Math.abs(it.bh - it.ah) > 2 * (it.scale ?? 1) ? "side" : "split");
+// A card without a before shot (a design made from scratch) is the proposal alone.
+const startMode = (it) => (S.drawing.has(it.id) || !it.before ? "after" : Math.abs(it.bh - it.ah) > 2 * (it.scale ?? 1) ? "side" : "split");
 
 function imageBlock(it) {
-  const s = it.scale ?? 1;
-  const h = Math.max(it.bh, it.ah), w = Math.max(it.bw, it.aw);
+  const s = it.scale ?? 1, two = !!it.before;
+  const h = Math.max(it.bh ?? 0, it.ah), w = Math.max(it.bw ?? 0, it.aw);
   // Shown at the CSS size they were shot at, so a 2x shot stays sharp on a 2x screen.
   const cssW = Math.round(w / s);
-  return `<div class="toolbar"><div class="seg" role="group" aria-label="Comparison mode">${[["before", "Before"], ["split", "Slider"], ["side", "Side<span class=\"wide-only\">&nbsp;by side</span>"], ["after", "After"]].map(([m, l]) =>
-        `<button type="button" data-m="${m}" aria-pressed="${m === startMode(it)}">${l}</button>`).join("")}</div>
-      <button type="button" class="draw-btn" aria-pressed="${S.drawing.has(it.id)}" aria-label="Mark a spot" hidden><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M11.013 1.427a1.75 1.75 0 0 1 2.474 0l1.086 1.086a1.75 1.75 0 0 1 0 2.474l-8.61 8.61c-.21.21-.47.364-.756.445l-3.251.93a.75.75 0 0 1-.927-.928l.929-3.25c.081-.286.235-.547.445-.758l8.61-8.61Zm.176 4.823L9.75 4.81l-6.286 6.287a.253.253 0 0 0-.064.108l-.558 1.953 1.953-.558a.253.253 0 0 0 .108-.064Zm1.238-3.763a.25.25 0 0 0-.354 0L10.811 3.75l1.439 1.44 1.263-1.263a.25.25 0 0 0 0-.354Z"/></svg><span class="lbl">Mark<span class="wide-only">&nbsp;a spot</span></span></button></div>
+  const sides = [["before", "Before", it.before, it.bw], ["after", "After", it.after, it.aw]].filter((x) => x[2]);
+  return `<div class="toolbar">${two ? `<div class="seg" role="group" aria-label="Comparison mode">${[["before", "Before"], ["split", "Slider"], ["side", "Side<span class=\"wide-only\">&nbsp;by side</span>"], ["after", "After"]].map(([m, l]) =>
+        `<button type="button" data-m="${m}" aria-pressed="${m === startMode(it)}">${l}</button>`).join("")}</div>` : "<span></span>"}
+      <span class="t-acts">${it.live ? `<button type="button" class="ghost live-btn" aria-label="Open the live prototype: ${esc(it.element)}">Live</button>` : ""}<button type="button" class="draw-btn" aria-pressed="${S.drawing.has(it.id)}" aria-label="Mark a spot" hidden><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M11.013 1.427a1.75 1.75 0 0 1 2.474 0l1.086 1.086a1.75 1.75 0 0 1 0 2.474l-8.61 8.61c-.21.21-.47.364-.756.445l-3.251.93a.75.75 0 0 1-.927-.928l.929-3.25c.081-.286.235-.547.445-.758l8.61-8.61Zm.176 4.823L9.75 4.81l-6.286 6.287a.253.253 0 0 0-.064.108l-.558 1.953 1.953-.558a.253.253 0 0 0 .108-.064Zm1.238-3.763a.25.25 0 0 0-.354 0L10.811 3.75l1.439 1.44 1.263-1.263a.25.25 0 0 0 0-.354Z"/></svg><span class="lbl">Mark<span class="wide-only">&nbsp;a spot</span></span></button></span></div>
     <div class="stage" data-mode="${startMode(it)}">
-      <div class="cap" style="max-width:${cssW}px" aria-hidden="true"><span class="l">Before</span><span class="r">After</span></div>
-      <div class="compare" data-mode="split" style="max-width:${cssW}px;aspect-ratio:${w}/${h}">
-        <img src="${esc(it.before)}" alt="Before: ${esc(it.element)}" loading="lazy" style="width:${(it.bw / w) * 100}%">
-        <img class="after" src="${esc(it.after)}" alt="After: ${esc(it.element)}" loading="lazy" style="width:${(it.aw / w) * 100}%">
-        <span class="handle"></span><span class="tag l" aria-hidden="true">Before</span><span class="tag r" aria-hidden="true">After</span>
-        <input type="range" min="0" max="100" value="50" aria-label="Before/after divider: ${esc(it.element)}">
+      ${two ? `<div class="cap" style="max-width:${cssW}px" aria-hidden="true"><span class="l">Before</span><span class="r">After</span></div>` : ""}
+      <div class="compare" data-mode="${two ? "split" : "after"}" style="max-width:${cssW}px;aspect-ratio:${w}/${h}">
+        ${two ? `<img src="${esc(it.before)}" alt="Before: ${esc(it.element)}" loading="lazy" style="width:${(it.bw / w) * 100}%">` : ""}
+        <img class="after" src="${esc(it.after)}" alt="${two ? "After" : "Proposal"}: ${esc(it.element)}" loading="lazy" style="width:${(it.aw / w) * 100}%">
+        ${two ? `<span class="handle"></span><span class="tag l" aria-hidden="true">Before</span><span class="tag r" aria-hidden="true">After</span>
+        <input type="range" min="0" max="100" value="50" aria-label="Before/after divider: ${esc(it.element)}">` : ""}
       </div>
       <button type="button" class="zoom-btn" data-zoom aria-label="Open full size: ${esc(it.element)}"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.75 10a.75.75 0 0 1 .75.75v2.5c0 .138.112.25.25.25h2.5a.75.75 0 0 1 0 1.5h-2.5A1.75 1.75 0 0 1 1 13.25v-2.5a.75.75 0 0 1 .75-.75Zm12.5 0a.75.75 0 0 1 .75.75v2.5A1.75 1.75 0 0 1 13.25 15h-2.5a.75.75 0 0 1 0-1.5h2.5a.25.25 0 0 0 .25-.25v-2.5a.75.75 0 0 1 .75-.75ZM2.75 2.5a.25.25 0 0 0-.25.25v2.5a.75.75 0 0 1-1.5 0v-2.5C1 1.784 1.784 1 2.75 1h2.5a.75.75 0 0 1 0 1.5ZM10.75 1h2.5c.966 0 1.75.784 1.75 1.75v2.5a.75.75 0 0 1-1.5 0v-2.5a.25.25 0 0 0-.25-.25h-2.5a.75.75 0 0 1 0-1.5Z"/></svg></button>
       <div class="sbs" style="max-width:${2 * cssW + 16}px;grid-template-columns:repeat(auto-fit,minmax(min(100%,${Math.min(cssW, 320)}px),1fr))">
-        ${[["before", "Before", it.before, it.bw], ["after", "After", it.after, it.aw]].map(([side, label, src, pw]) =>
-          `<figure><figcaption>${label}</figcaption><div class="shot" data-side="${side}" style="max-width:${Math.round(pw / s)}px">
+        ${sides.map(([side, label, src, pw]) =>
+          `<figure>${two ? `<figcaption>${label}</figcaption>` : ""}<div class="shot" data-side="${side}" style="max-width:${Math.round(pw / s)}px">
             <img src="${esc(src)}" alt="" loading="lazy">
             <svg class="ink" viewBox="0 0 1 1" preserveAspectRatio="none" aria-hidden="true"></svg><div class="pins"></div>
           </div></figure>`).join("")}
@@ -646,6 +656,8 @@ function diffWords(a, b) {
 }
 
 function textBlock(it) {
+  // A new text has nothing to diff against.
+  if (it.before == null) return `<div class="textcmp single"><div><b aria-hidden="true">+</b><p class="t" aria-label="Proposed">${esc(it.after)}</p></div></div>`;
   const [l, r] = diffWords(it.before, it.after);
   return `<div class="textcmp">
       <div><b aria-hidden="true">−</b><p class="t" aria-label="Now">${l}</p></div>
@@ -853,6 +865,8 @@ document.getElementById("main").addEventListener("pointerout", (e) => {
 
 function wire(cmp) {
   const range = cmp.querySelector("input");
+  // A card without before has no slider and no modes to switch.
+  if (!range) return;
   range.addEventListener("input", () => cmp.style.setProperty("--pos", range.value + "%"));
   const art = cmp.closest("article");
   art.querySelector(".seg").addEventListener("click", (e) => {
@@ -1045,12 +1059,26 @@ document.addEventListener("keydown", async (e) => {
 // It takes a history entry, so the phone's Back closes it.
 const viewer = document.getElementById("viewer");
 let vItem = null, vOpener = null;
+// Live runs the agent's prototype: in a frame without the board's origin (sandbox, no
+// allow-same-origin), so it cannot read the page or the votes, and only while Live is shown.
+function stopLive() { viewer.querySelector(".v-scroll iframe")?.remove(); }
 function showShot(side) {
   const img = document.getElementById("v-img");
+  stopLive();
+  img.hidden = side === "live";
+  viewer.querySelectorAll("[data-vs]").forEach((b) => { b.setAttribute("aria-pressed", String(b.dataset.vs === side)); b.hidden = !vItem[b.dataset.vs]; });
+  if (side === "live") {
+    const f = document.createElement("iframe");
+    f.sandbox = "allow-scripts";
+    f.title = `Live prototype: ${vItem.element}`;
+    f.src = vItem.live;
+    if (vItem.viewport === "mobile") f.style.width = "390px";
+    img.after(f);
+    return;
+  }
   img.src = vItem[side];
   img.width = Math.round((side === "before" ? vItem.bw : vItem.aw) / (vItem.scale ?? 1));
   img.alt = `${side === "before" ? "Before" : "After"}: ${vItem.element}`;
-  viewer.querySelectorAll("[data-vs]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.vs === side)));
 }
 function openViewer(id, side, opener) {
   vItem = DATA.find((x) => x.id === id); vOpener = opener;
@@ -1061,7 +1089,7 @@ function openViewer(id, side, opener) {
   history.pushState({ viewer: 1 }, "");
   viewer.querySelector("[data-vclose]").focus();
 }
-function closeViewer() { viewer.hidden = true; behindViewer(false); vOpener?.focus(); }
+function closeViewer() { stopLive(); viewer.hidden = true; behindViewer(false); vOpener?.focus(); }
 // A modal: Tab and screen readers stay inside the viewer while it is open.
 const behindViewer = (on) => document.querySelectorAll(".bar, .shell, .stepper").forEach((el) => (el.inert = on));
 addEventListener("popstate", () => { if (!viewer.hidden) closeViewer(); });
@@ -1070,6 +1098,8 @@ viewer.addEventListener("click", (e) => {
   const b = e.target.closest("[data-vs]"); if (b) showShot(b.dataset.vs);
 });
 main.addEventListener("click", (e) => {
+  const l = e.target.closest(".live-btn");
+  if (l) { openViewer(l.closest("article").id, "live", l); return; }
   const z = e.target.closest("[data-zoom]"); if (!z) return;
   const art = z.closest("article"), mode = art.querySelector(".stage").dataset.mode;
   openViewer(art.id, mode === "before" ? "before" : "after", z);
@@ -1227,6 +1257,27 @@ async function connect() {
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !pop.hidden) { pop.hidden = true; doneBtn.focus(); } });
   render();
+}
+
+// Who opens the board: only its owner's GitHub account (private) or anyone with the link. Only the
+// owner, signed in, gets the switch; the server checks it again.
+const access = document.getElementById("access");
+function paintAccess() {
+  const closed = BOARD.access.private;
+  access.setAttribute("aria-pressed", String(closed));
+  access.textContent = closed ? "Private" : "Open by link";
+  access.title = closed ? "Only you can open this board. Press to let anyone with the link open it." : "Anyone with the link can open and vote. Press to make it private.";
+}
+if (BOARD.access?.you) {
+  access.hidden = false;
+  paintAccess();
+  access.addEventListener("click", async () => {
+    access.disabled = true;
+    try {
+      const r = await fetch("access", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ private: !BOARD.access.private }) });
+      if (r.ok) BOARD.access.private = (await r.json()).private;
+    } finally { access.disabled = false; paintAccess(); }
+  });
 }
 
 render();

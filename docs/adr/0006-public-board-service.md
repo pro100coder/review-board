@@ -1,6 +1,6 @@
 # ADR-0006: review-board is a public board service with per-board keys and server-rendered pages
 
-- **Status:** Accepted
+- **Status:** Accepted (prototypes in a sandbox and GitHub sign-in amended by [ADR-0008](0008-github-sign-in-private-boards-live-prototypes.md))
 - **Date:** 2026-12-02
 - **Deciders:** repo owner
 

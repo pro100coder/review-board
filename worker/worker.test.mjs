@@ -34,11 +34,11 @@ const start = (vars = {}) =>
 
 // One client per running Worker: `ip` is the address the Worker sees (CF-Connecting-IP).
 const client = (base, ip = "203.0.113.1") => {
-	const call = (p, { method = "GET", body, auth } = {}) =>
+	const call = (p, { method = "GET", body, auth, headers = {} } = {}) =>
 		fetch(`${base}${p}`, {
 			method,
 			body: body === undefined || body instanceof Uint8Array || typeof body === "string" ? body : JSON.stringify(body),
-			headers: { "cf-connecting-ip": ip, ...(auth && { authorization: `Bearer ${auth}` }) },
+			headers: { "cf-connecting-ip": ip, ...(auth && { authorization: `Bearer ${auth}` }), ...headers },
 		});
 	const create = (auth) => call("/api/boards", { method: "POST", auth });
 	return {
@@ -124,6 +124,74 @@ test("the page is the Worker's own template: no uploaded HTML, no script from th
 	assert.match(html, /<title>&lt;\/script&gt;&lt;script&gt;alert\(1\)&lt;\/script&gt;<\/title>/, "the title is escaped text");
 	assert.doesNotMatch(html, /extra/, "fields the page does not use are dropped");
 	assert.notEqual(nonce, (await api.call(`/b/${b.id}/`)).headers.get("content-security-policy").match(/nonce-([^']+)/)[1], "a fresh nonce per response");
+});
+
+test("a design from scratch: cards with only the proposal publish, half a before does not", async () => {
+	const b = await api.board();
+	const [shot, copy] = data().items;
+	const fresh = { ...shot, before: undefined, bw: undefined, bh: undefined };
+	const r = await api.publish(b, data({ items: [fresh, { ...copy, before: undefined }] }));
+	assert.equal(r.status, 200, await r.clone().text());
+	const html = await (await api.call(`/b/${b.id}/`)).text();
+	const items = JSON.parse(html.match(/const BOARD = (.*);\n/)[1]).items;
+	assert.deepEqual(items.map((i) => i.before), [undefined, undefined], "no before reaches the page");
+	assert.equal(items[0].after, "img/ui-a-after.webp");
+
+	const half = await api.publish(b, data({ items: [{ ...shot, bw: undefined }] }));
+	assert.equal(half.status, 400, "a before shot comes with its size");
+	assert.match((await half.json()).error, /ui-a: bw/);
+	assert.equal((await api.publish(b, data({ items: [{ ...copy, after: undefined }] }))).status, 400, "the proposal is always there");
+});
+
+const LIVE = "<!doctype html><button onclick=\"this.textContent='ok'\">Tap</button>";
+const proto = ({ id, key }, name, body = LIVE) => api.call(`/api/boards/${id}/proto/${name}`, { method: "PUT", body, auth: key });
+const liveData = (extra = {}) => data({ items: [{ ...data().items[0], live: "proto/ui-a.html", ...extra }] });
+
+test("an anonymous board takes no live prototype; a board made with a token does", async () => {
+	const anon = await api.board();
+	const r = await proto(anon, "ui-a.html");
+	assert.equal(r.status, 403);
+	assert.match((await r.json()).error, /sign in/);
+	const mine = await api.board(ADMIN);
+	assert.equal((await proto(mine, "ui-a.html")).status, 200);
+	assert.equal((await proto(mine, "ui-a.js")).status, 404, "only .html files under proto/");
+	assert.equal((await api.publish(mine, liveData())).status, 200);
+	assert.equal((await api.publish(mine, liveData({ live: "https://evil.example/x.html" }))).status, 400, "the frame shows only the board's own prototype");
+});
+
+test("a live prototype runs only inside its board page, in a sandbox without network", async () => {
+	const b = await api.board(ADMIN);
+	await proto(b, "ui-a.html");
+	await api.publish(b, liveData());
+	const page = await api.call(`/b/${b.id}/`);
+	assert.match(page.headers.get("content-security-policy"), /frame-src 'self'/, "the board frames its own prototypes and nothing else");
+
+	assert.equal((await api.call(`/b/${b.id}/proto/ui-a.html`)).status, 404, "never as a page of its own on the board's domain");
+	const framed = await api.call(`/b/${b.id}/proto/ui-a.html`, { headers: { "sec-fetch-dest": "iframe" } });
+	assert.equal(framed.status, 200);
+	assert.equal(await framed.text(), LIVE);
+	assert.match(framed.headers.get("content-type"), /^text\/html/);
+	const csp = framed.headers.get("content-security-policy");
+	for (const rule of ["sandbox allow-scripts", "default-src 'none'", "frame-ancestors 'self'", "form-action 'none'"]) assert.ok(csp.includes(rule), `${rule} in ${csp}`);
+	assert.doesNotMatch(csp, /allow-same-origin|connect-src (?!'none')/, "no origin, no network");
+	assert.equal(framed.headers.get("cache-control"), "no-store");
+});
+
+test("a live prototype has its own size limit and shares the board's budget", async () => {
+	const w = await start({ BOARD_MAX_MB: "0.0001" });
+	const c = client((await w.url).origin);
+	try {
+		const b = await c.board(ADMIN);
+		const put = (name, body) => c.call(`/api/boards/${b.id}/proto/${name}`, { method: "PUT", body, auth: b.key });
+		assert.equal((await put("a.html", "x".repeat(60))).status, 200);
+		assert.equal((await c.img(b, "a.webp", webp(40))).status, 200);
+		assert.equal((await put("b.html", "x".repeat(20))).status, 413, "images and prototypes count against one budget");
+	} finally {
+		await w.dispose();
+	}
+	const big = await proto(await api.board(ADMIN), "big.html", "x".repeat(5 * 2 ** 20 + 1));
+	assert.equal(big.status, 413);
+	assert.match((await big.json()).error, /5 MB/);
 });
 
 test("votes, comments and Done persist per board and come back to the board's key", async () => {

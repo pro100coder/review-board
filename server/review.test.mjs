@@ -208,3 +208,79 @@ test("the cli prints one JSON result and fails the process on errors", async () 
 	assert.equal(code, 1);
 	assert.match(JSON.parse(Buffer.concat(out).toString()).error, /not built yet/);
 });
+
+// A live card: the after shot plus a prototype whose own script changes its button.
+const LIVE = '<!doctype html><body><button id="b">Tap</button><script>b.onclick = () => (b.textContent = "Tapped")</script></body>';
+async function liveBoard(name) {
+	const dir = path.join(root, name);
+	await cli("init", dir, "T", ui);
+	await shots(path.join(dir, "ui"), "ui-new", [300, 100], [300, 100]);
+	await writeFile(path.join(dir, "ui", "proto", "new.html"), LIVE);
+	await writeFile(path.join(dir, "ui", "manifest.json"), JSON.stringify([{ ...item("ui-new"), before: undefined, live: true, proto: "proto/new.html" }]));
+	return dir;
+}
+
+test("a live prototype is published with a token and runs inside the served board", async () => {
+	const dir = await liveBoard("p7");
+	const r = await run(["build", dir], { root, url, token: TOKEN });
+	assert.equal(r.code, 0, r.out.error);
+	const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+	const errors = [];
+	page.on("pageerror", (e) => errors.push(e.message));
+	await page.goto(r.out.url);
+	await page.locator("#ui-new .live-btn").click();
+	const inside = page.frameLocator("#viewer iframe");
+	await inside.locator("#b").click();
+	assert.equal(await inside.locator("#b").textContent(), "Tapped", "the prototype runs from the board server");
+	assert.deepEqual(errors, []);
+	await page.close();
+});
+
+test("a live board without a token is refused before anything is uploaded", async () => {
+	const dir = await liveBoard("p8");
+	const r = await cli("build", dir);
+	assert.equal(r.code, 1);
+	assert.match(r.error, /live prototypes need you signed in.*\/auth\/.*REVIEW_BOARD_TOKEN/);
+	assert.equal(JSON.parse(await readFile(path.join(dir, "board.json"), "utf8")).id, undefined, "no board was made");
+});
+
+test("a server too old for prototypes is named, and the board keeps its link", async () => {
+	const dir = await liveBoard("p9");
+	const { createServer } = await import("node:http");
+	let made = 0;
+	// The routes an older Worker has: no proto/ upload, which it answers like any unknown path.
+	const old = createServer((req, res) => {
+		res.setHeader("content-type", "application/json");
+		if (req.method === "POST") { made++; return res.end(JSON.stringify({ id: crypto.randomUUID(), key: "k" })); }
+		if (req.url.includes("/proto/")) { res.statusCode = 404; return res.end('{"error":"not found"}'); }
+		res.end('{"ok":true}');
+	}).listen(0, "127.0.0.1");
+	await new Promise((r) => old.once("listening", r));
+	try {
+		const at = `http://127.0.0.1:${old.address().port}`;
+		for (let i = 0; i < 2; i++) {
+			const r = await run(["build", dir], { root, url: at, token: TOKEN });
+			assert.equal(r.code, 1);
+			assert.match(r.out.error, /does not take live prototypes.*update it.*or remove live/);
+		}
+		assert.equal(made, 1, "a rebuild does not take the old server's 404 for an expired board");
+	} finally {
+		old.close();
+	}
+});
+
+test("a token adopts a board first built without one, keeping its link", async () => {
+	const dir = await liveBoard("p10");
+	const manifest = path.join(dir, "ui", "manifest.json");
+	const live = await readFile(manifest, "utf8");
+	await writeFile(manifest, JSON.stringify([{ ...JSON.parse(live)[0], live: undefined }]));
+	const first = await cli("build", dir);
+	assert.equal(first.code, 0, first.error);
+	assert.equal(first.private, false);
+	await writeFile(manifest, live);
+	const again = await run(["build", dir], { root, url, token: TOKEN });
+	assert.equal(again.code, 0, again.out.error);
+	assert.equal(again.out.url, first.url, "same board, now with its prototype");
+	const frame = await fetch(new URL("proto/ui-new.html", first.url), { headers: { "sec-fetch-dest": "iframe" } });
+	assert.equal(frame.status, 200);
+});

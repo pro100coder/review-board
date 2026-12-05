@@ -4,26 +4,28 @@ review-board is a plugin for Claude Code and Codex. It has three parts: a skill,
 
 ## Modules and data flow
 
-- `skills/review-board/` is the process the agent follows: propose before/after items, publish the board, wait for votes, apply only the approved ones.
+- `skills/review-board/` is the process the agent follows: propose before/after items (or only the proposal, for a new screen; optionally a live prototype), publish the board, wait for votes, apply only the approved ones.
 - `bin/review-board` is the skill's only entry point. Each of `init | build | decisions` runs as a one-off Docker container (`compose.yaml` service `cli`). The only folder the container sees is the git repo the command runs in.
 - `server/` is the board code the container runs:
   - `cli.mjs` holds the commands and talks to the board server;
-  - `board.mjs` validates the manifests in a review dir, encodes the shots to WebP and draws marks;
+  - `board.mjs` validates the manifests in a review dir, encodes the shots to WebP, checks that live prototypes load nothing from outside and draws marks;
   - `render.mjs` and `board.template.html` make the page, used both for the local preview and by the Worker;
     the page also keeps the reader's theme and a list of past reviews in the browser's localStorage;
   - `shim.js` connects the page to the server's vote API.
 - `worker/` is the board server, a Cloudflare Worker:
   - it creates boards and checks their keys;
-  - it renders each page from the board's JSON and serves its images from R2;
+  - it renders each page from the board's JSON and serves its images and live prototypes from R2 (a prototype only as a sandboxed frame of its board);
   - it adds the board's deletion date (`expires`) to the stored JSON, so the page can show it;
   - it keeps the votes in one `Board` Durable Object per board;
-  - it counts board creations and bans in one `Limiter` Durable Object per client address.
+  - it counts board creations and bans in one `Limiter` Durable Object per client address;
+  - `auth.mjs` signs users in with GitHub and keeps one `Account` Durable Object per GitHub account (login, CLI token hash, sessions, ban); boards made with that account's token are private to it.
 
-`build` renders a review dir into `out/board.json` and `out/img/*.webp`. On the first build it asks the server for a board (`id` and `key`, both saved in the review dir's `board.json`). It then uploads the images, then the data, and replies with the board's UUID link and the date it expires. The owner votes on the page. `decisions` reads the votes back with the board's key and draws the marks onto the local screenshots. Nothing runs locally between commands.
+`build` renders a review dir into `out/board.json` and `out/img/*.webp`. On the first build it asks the server for a board (`id` and `key`, both saved in the review dir's `board.json`). It then uploads the images, then the live prototypes, then the data, and replies with the board's UUID link and the date it expires. The owner votes on the page. `decisions` reads the votes back with the board's key and draws the marks onto the local screenshots. Nothing runs locally between commands.
 
 ## External dependencies / integrations
 
 - Docker. The image (`mcr.microsoft.com/playwright` with wrangler) is published as `ghcr.io/pro100coder/review-board:<version>` and built locally when it cannot be pulled.
+- GitHub OAuth (optional, per server): sign-in for private boards and live prototypes.
 - Cloudflare Workers, R2 and Durable Objects. The public instance is `review-board.pro100coder.dev`; anyone can deploy their own.
 - GitHub Actions: tests on push and PR; every green push to `main` is a release `v0.YYMMDD.N`: the image, the version in both manifests, a tag, a Release and the gated deploy of the public instance.
 - Claude Code and Codex CLIs, which install the plugin from this repo's marketplace manifests.
@@ -37,3 +39,4 @@ review-board is a plugin for Claude Code and Codex. It has three parts: a skill,
 - [ADR-0005](docs/adr/0005-review-board-own-repository.md): review-board lives in its own repository, which is also its marketplace.
 - [ADR-0006](docs/adr/0006-public-board-service.md): a public board service with per-board keys, server-rendered pages, limits, and one mounted project folder.
 - [ADR-0007](docs/adr/0007-past-reviews-in-the-browser.md): past reviews are listed from the browser's localStorage, and the Worker puts the deletion date into the page data.
+- [ADR-0008](docs/adr/0008-github-sign-in-private-boards-live-prototypes.md): cards without before, live prototypes in a sandboxed frame, GitHub sign-in and private boards.

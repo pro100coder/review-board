@@ -8,7 +8,14 @@ The board is built by the plugin's code in Docker and served by a board server, 
 
 1. Install the plugin ([README](README.md#quick-start)).
 2. Have Docker running. The first command pulls the image with Playwright (about 2 GB, once).
-3. Optional: to use your own server, put its address (and admin token, if you want to skip the public limits) into `~/.config/review-board/env`:
+3. Optional: sign in, to keep your boards private and to get live (clickable, animated) prototypes. Open `https://review-board.pro100coder.dev/auth/` (or your server's `/auth/`), sign in with GitHub, press **Make a CLI token** and put the line it shows into `~/.config/review-board/env`:
+
+   ```sh
+   REVIEW_BOARD_TOKEN=rbu_…
+   ```
+
+   Boards built with it open only for your GitHub account; the switch at the top of a board opens it to anyone with the link. A new token replaces the old one.
+4. Optional: to use your own server, put its address (and its admin token, if you want to skip its limits) into the same file:
 
    ```sh
    REVIEW_BOARD_URL=https://review-board.example.com
@@ -25,7 +32,7 @@ Ask the agent in plain words, for example:
 - "Propose landing page copy fixes for approval"
 - "Here is my list of changes: … Put them on a board"
 
-The agent restates the goal and the review aspects in one line and creates `design/review-<date>-<topic>/` in the project. Without a project, it uses `~/.local/share/review-board/<topic>/`. It then prepares screenshots and prototypes, builds the board and sends you a link like `https://review-board.pro100coder.dev/b/<uuid>/`. The link is the key: whoever has it can vote, and it cannot be guessed. Do not post it anywhere public. The agent then stops and waits for you.
+The agent restates the goal and the review aspects in one line and creates `design/review-<date>-<topic>/` in the project. Without a project, it uses `~/.local/share/review-board/<topic>/`. It then prepares screenshots and prototypes, builds the board and sends you a link like `https://review-board.pro100coder.dev/b/<uuid>/`. Without sign-in the link is the key: whoever has it can vote, and it cannot be guessed. Do not post it anywhere public. The agent then stops and waits for you.
 
 ## Working with the board
 
@@ -83,7 +90,10 @@ The agent adds the review folder to the project's `.gitignore`, so the key never
 | The first command is silent for a long time | Docker is pulling or building the image with Playwright, once |
 | `review_dir must be an absolute path under …` | the review folder is outside the project the agent runs in. The error names the allowed folder; set `REVIEW_BOARD_ROOT` to allow another one |
 | `cannot reach the board server …` | no network, or `REVIEW_BOARD_URL` points to a server that is down |
-| `… 401 … REVIEW_BOARD_TOKEN …` | the token in `~/.config/review-board/env` is not that server's `API_TOKEN`. Remove it to publish as a public user |
+| `… 401 … REVIEW_BOARD_TOKEN …` | the token in `~/.config/review-board/env` is not valid on that server: a replaced sign-in token, or not its `API_TOKEN`. Make a new one at `<server>/auth/`, or remove it to publish as a public user |
+| `live prototypes need you signed in …` | a card has `live: true` but there is no `REVIEW_BOARD_TOKEN`. Sign in at `<server>/auth/`, or remove `live` |
+| `… does not take live prototypes …` | the server runs an older version. Update it ([SELF-HOSTING.md](SELF-HOSTING.md#update)), or remove `live` |
+| The board says "This board is private" | it was built with your sign-in token: open it in a browser signed in to that GitHub account |
 | `… 429 … boards per hour …` | the public server's limit per address. Wait an hour, or use your own server |
 | `… 403 … public uploads are off …` | that server is private. Set its `REVIEW_BOARD_TOKEN`, or use another server |
 | `…/board.json exists; pick another review dir` | a board with that folder already exists. Ask the agent for another name, or delete the old folder |

@@ -16,7 +16,7 @@ It is a plugin for **Claude Code** and **Codex**. It works for UI and visual des
 ![Going through a board: dragging the slider, a numbered mark with a comment, Apply and Discuss, then Done](docs/assets/demo.gif)
 
 1. **Propose.** The agent screenshots the current state, builds a prototype of each change in the same frame, and publishes a board. You get a link.
-2. **Decide.** Open the link on any device. For each card, choose Apply / Skip / Discuss, comment, or draw numbered marks on Before and After. Press Finish review.
+2. **Decide.** Open the link on any device. For each card, choose Apply / Skip / Discuss, comment, or draw numbered marks on Before and After. New screens show only the proposal, and a Live button runs a clickable prototype. Press Finish review.
 3. **Apply.** Say "done" in the chat. The agent reads your decisions back, asks about the cards you marked Discuss, and implements only the approved ones.
 
 ## Quick start
@@ -44,7 +44,7 @@ Walkthrough of the board and the agent's steps: [USAGE.md](USAGE.md).
 
 ## Privacy in one paragraph
 
-Screenshots and texts on a board are uploaded to the board server and kept for 90 days after the last build, then deleted with the votes. Anyone who has a board's link can open it and vote, and nothing lists boards, so a link cannot be guessed. Do not put secrets or confidential client work on the public server: [run your own](SELF-HOSTING.md) in a few minutes on a free Cloudflare account. Details: [PRIVACY.md](PRIVACY.md).
+Screenshots and texts on a board are uploaded to the board server and kept for 90 days after the last build, then deleted with the votes. Sign in with GitHub and your boards open only for you; otherwise anyone who has a board's link can open it and vote, and nothing lists boards, so a link cannot be guessed. Do not put secrets or confidential client work on the public server: [run your own](SELF-HOSTING.md) in a few minutes on a free Cloudflare account. Details: [PRIVACY.md](PRIVACY.md).
 
 ## Your own server
 

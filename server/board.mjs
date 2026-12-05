@@ -4,7 +4,7 @@
 //   <group>/manifest.json          items (schema in skills/review-board/reference/items.md)
 //   out/                           the built page; marks/  marks drawn onto screenshots
 import { existsSync } from "node:fs";
-import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { chromium } from "playwright";
 import { renderBoard } from "./render.mjs";
@@ -13,6 +13,8 @@ const here = path.dirname(new URL(import.meta.url).pathname);
 const SEVERITIES = ["high", "medium", "low"];
 // Chromium canvases stop at 32767px a side; taller shots are cut there.
 const MAX_H = 32000;
+// A live prototype is one self-contained file; this keeps a board within its server budget.
+const PROTO_MAX = 5 * 2 ** 20;
 const pngSize = (buf) => ({ w: buf.readUInt32BE(16), h: buf.readUInt32BE(20) });
 export const readJson = async (file) => JSON.parse(await readFile(file, "utf8"));
 
@@ -29,14 +31,14 @@ export async function initBoard(dir, title, groups) {
 	await mkdir(dir, { recursive: true });
 	await writeFile(
 		path.join(dir, "board.json"),
-		`${JSON.stringify({ title, lead: "Current state on the left, the proposal on the right. Decide on each change and leave a comment or a mark.", scale: 2, groups }, null, 2)}\n`,
+		`${JSON.stringify({ title, lead: "Decide on each proposal and leave a comment or a mark.", scale: 2, groups }, null, 2)}\n`,
 	);
 	for (const g of Object.keys(groups)) {
 		for (const sub of ["before", "after", "proto"]) await mkdir(path.join(dir, g, sub), { recursive: true });
 		await writeFile(path.join(dir, g, "manifest.json"), "[]\n");
 		await writeFile(
 			path.join(dir, g, "capture.sh"),
-			`#!/bin/sh\n# Every command that produces ${g}/before/*.png and ${g}/after/*.png, so the board can be re-shot.\n# Same frame for both shots: same viewport, clip box and deviceScaleFactor 2.\nset -e\ncd "$(dirname "$0")"\n`,
+			`#!/bin/sh\n# Every command that produces ${g}/before/*.png and ${g}/after/*.png, so the board can be re-shot.\n# Same frame for both shots: same viewport, clip box and deviceScaleFactor 2. A new screen has only after/.\nset -e\ncd "$(dirname "$0")"\n`,
 			{ mode: 0o755 },
 		);
 	}
@@ -75,6 +77,7 @@ export async function buildBoard(dir) {
 	const out = path.join(dir, "out");
 	await rm(out, { recursive: true, force: true });
 	await mkdir(path.join(out, "img"), { recursive: true });
+	await mkdir(path.join(out, "proto"), { recursive: true });
 
 	const browser = await chromium.launch();
 	const page = await browser.newPage();
@@ -98,6 +101,32 @@ export async function buildBoard(dir) {
 		return { file: `img/${base}.webp`, w, h: Math.min(h, MAX_H) };
 	}
 
+	// A live prototype is served on its own, so it must carry everything it shows: the page that runs
+	// it lets it load nothing. Loading it here names whatever it would miss. Cards sharing a prototype
+	// share one copy.
+	const copied = new Map();
+	async function live(src, name) {
+		if (copied.has(src)) return copied.get(src);
+		if (!existsSync(src)) return { error: `no prototype at ${path.relative(dir, src)}` };
+		const size = (await stat(src)).size;
+		if (size > PROTO_MAX) return { error: `the live prototype is ${(size / 2 ** 20).toFixed(1)} MB, at most ${PROTO_MAX / 2 ** 20} MB` };
+		const p = await browser.newPage();
+		const url = `file://${src}`;
+		const loads = [];
+		p.on("request", (r) => r.url() !== url && !r.url().startsWith("data:") && loads.push(r.url()));
+		await p.route(/^https?:/, (r) => r.abort());
+		await p.goto(url, { waitUntil: "load" }).catch(() => {});
+		// Scripts often fetch right after load.
+		await p.waitForTimeout(150);
+		await p.close();
+		const got = loads.length
+			? { error: `the live prototype loads ${loads.join(", ")}; inline everything (CSS, scripts, images and fonts as data: URLs)` }
+			: { file: `proto/${name}` };
+		if (got.file) await copyFile(src, path.join(out, got.file));
+		copied.set(src, got);
+		return got;
+	}
+
 	const items = [];
 	const ids = new Set();
 	try {
@@ -115,32 +144,44 @@ export async function buildBoard(dir) {
 			if (it.severity !== undefined && !SEVERITIES.includes(it.severity)) warnings.push(`${it.id}: severity ${it.severity}, expected ${SEVERITIES.join("/")}`);
 			const item = { ...it };
 			if (it.kind === "image") {
-				const before = path.join(dir, it.group, String(it.before));
-				const after = path.join(dir, it.group, String(it.after));
-				if (!existsSync(before) || !existsSync(after)) {
+				// No before: a design made from scratch, shown as the proposal alone.
+				const sides = it.before == null ? ["after"] : ["before", "after"];
+				const files = sides.map((s) => path.join(dir, it.group, String(it[s])));
+				if (!files.every((f) => existsSync(f))) {
 					errors.push(`${it.id}: missing image`);
 					continue;
 				}
-				const b = await encode(before, `${it.id}-before`);
-				const a = await encode(after, `${it.id}-after`);
+				const a = await encode(files.at(-1), `${it.id}-after`);
+				const b = sides.length > 1 ? await encode(files[0], `${it.id}-before`) : null;
 				const scale = it.scale ?? board.scales?.[it.group] ?? board.scale ?? 1;
 				// Unequal widths mean the two shots were not taken in the same frame: the slider would lie.
-				if (b.w !== a.w) {
+				if (b && b.w !== a.w) {
 					errors.push(`${it.id}: before is ${b.w}px wide, after ${a.w}px; shoot both in the same frame`);
 					continue;
 				}
 				if (scale !== 2) warnings.push(`${it.id}: scale ${scale}, expected 2 (deviceScaleFactor 2 shots)`);
 				// Same threshold as startMode() in the template: a 1–2px rounding difference keeps the slider.
-				if (Math.abs(b.h - a.h) > 2 * scale) warnings.push(`${it.id}: heights ${b.h}/${a.h}, opens side by side`);
-				Object.assign(item, { before: b.file, after: a.file, bw: b.w, bh: b.h, aw: a.w, ah: a.h, scale });
+				if (b && Math.abs(b.h - a.h) > 2 * scale) warnings.push(`${it.id}: heights ${b.h}/${a.h}, opens side by side`);
+				Object.assign(item, { after: a.file, aw: a.w, ah: a.h, scale }, b && { before: b.file, bw: b.w, bh: b.h });
 			} else if (it.kind === "text") {
-				if (typeof it.before !== "string" || typeof it.after !== "string") {
-					errors.push(`${it.id}: text item needs before/after strings`);
+				const bad = typeof it.after !== "string" ? "needs an after string" : it.before != null && typeof it.before !== "string" ? "has a before that is not a string" : "";
+				if (bad) {
+					errors.push(`${it.id}: text item ${bad}`);
 					continue;
 				}
 			} else {
 				errors.push(`${it.id}: kind ${it.kind}, expected image or text`);
 				continue;
+			}
+			if (it.live) {
+				const got = it.kind !== "image" ? { error: "live needs an image item, with a screenshot of the prototype as after" }
+					: !it.proto ? { error: "live needs a proto file" }
+					: await live(path.join(dir, it.group, it.proto), `${it.group}-${path.basename(it.proto)}`);
+				if (got.error) {
+					errors.push(`${it.id}: ${got.error}`);
+					continue;
+				}
+				item.live = got.file;
 			}
 			// Relative: the board is uploaded, and an absolute path would carry the user's home dir.
 			if (it.proto) item.proto = path.join(it.group, it.proto);
@@ -179,7 +220,8 @@ export async function getDecisions(dir, { decisions = {}, comments: stored = {},
 			at: c.at,
 			marks: strokesOf(c).map((m) => ({ n: ++n, side: m.side, pts: m.pts })),
 		}));
-		for (const c of list) for (const m of c.marks) if (it.kind === "image") {
+		// A card made from scratch has no before shot to draw on.
+		for (const c of list) for (const m of c.marks) if (it.kind === "image" && it[m.side] != null) {
 			m.png = path.join(dir, "marks", `${it.id}-${m.side}.png`);
 			toDraw.push({ it, m, text: c.text });
 		}

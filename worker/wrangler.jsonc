@@ -12,7 +12,8 @@
 	"durable_objects": {
 		"bindings": [
 			{ "name": "BOARD", "class_name": "Board" },
-			{ "name": "LIMITER", "class_name": "Limiter" }
+			{ "name": "LIMITER", "class_name": "Limiter" },
+			{ "name": "ACCOUNT", "class_name": "Account" }
 		]
 	},
 	"vars": {
@@ -23,10 +24,14 @@
 		"CREATE_LIMIT_PER_HOUR": "20",
 		"BOARD_MAX_IMAGES": "200",
 		"BOARD_MAX_MB": "25"
+		// GitHub sign-in (SELF-HOSTING.md): set GITHUB_CLIENT_ID here and the secret with
+		// `wrangler secret put GITHUB_CLIENT_SECRET`. Without both, sign-in is off.
+		// "GITHUB_CLIENT_ID": ""
 	},
 	"migrations": [
 		{ "tag": "v1", "new_sqlite_classes": ["Board"] },
-		{ "tag": "v2", "new_sqlite_classes": ["Limiter"] }
+		{ "tag": "v2", "new_sqlite_classes": ["Limiter"] },
+		{ "tag": "v3", "new_sqlite_classes": ["Account"] }
 	],
 	"observability": { "enabled": true }
 }

@@ -1,6 +1,6 @@
 # Running your own board server
 
-By default the plugin publishes boards to the public server at `review-board.pro100coder.dev`. Run your own when your screenshots must not leave your account, when you need more than the public limits, or when you want your own domain. It is one Cloudflare Worker with an R2 bucket and two Durable Objects, and a personal or team server fits Cloudflare's free tier.
+By default the plugin publishes boards to the public server at `review-board.pro100coder.dev`. Run your own when your screenshots must not leave your account, when you need more than the public limits, or when you want your own domain. It is one Cloudflare Worker with an R2 bucket and three Durable Objects, and a personal or team server fits Cloudflare's free tier.
 
 All commands run in the plugin's container from a clone of this repo. On the host you need Docker, `git` and `openssl`.
 
@@ -44,7 +44,23 @@ REVIEW_BOARD_URL=https://review-board.<your-subdomain>.workers.dev
 REVIEW_BOARD_TOKEN=<the admin token from step 2>
 ```
 
-With the token, your boards skip the hourly limit. Without it, the plugin publishes like any public user.
+With the token, your boards skip the hourly limit and can carry live prototypes. Without it, the plugin publishes like any public user.
+
+## 4. GitHub sign-in (optional)
+
+Sign-in lets anyone using your server keep their boards private and publish live prototypes with their own token instead of the admin one. Without it, only the admin token unlocks prototypes.
+
+1. Create an OAuth app at GitHub → Settings → Developer settings → OAuth Apps. Homepage URL: your server. Authorization callback URL: `https://<server>/auth/callback`.
+2. Set its client id and secret:
+
+```sh
+docker compose run --rm board npx wrangler deploy --config worker/wrangler.jsonc --var GITHUB_CLIENT_ID:<client id>
+printf %s "<client secret>" | docker compose run --rm -T board npx wrangler secret put GITHUB_CLIENT_SECRET --config worker/wrangler.jsonc
+```
+
+(or put `GITHUB_CLIENT_ID` into `vars` in `worker/wrangler.jsonc`, so later deploys keep it.)
+
+Users then open `https://<server>/auth/`, sign in, press **Make a CLI token** and put the line it shows into their `~/.config/review-board/env`. A new token replaces the old one.
 
 ## Settings
 
@@ -54,8 +70,9 @@ Set them in `vars` in `worker/wrangler.jsonc`, or per deploy with `--var NAME:va
 |---|---|---|
 | `PUBLIC_UPLOADS` | `true` | `false` makes a private server: only `API_TOKEN` creates boards. Existing boards keep working |
 | `CREATE_LIMIT_PER_HOUR` | `20` | new boards per client IP per hour; the admin token skips it |
-| `BOARD_MAX_IMAGES` | `200` | images per board |
-| `BOARD_MAX_MB` | `25` | megabytes of images per board |
+| `BOARD_MAX_IMAGES` | `200` | files (images and live prototypes) per board |
+| `BOARD_MAX_MB` | `25` | megabytes of images and live prototypes per board; one prototype is at most 5 MB |
+| `GITHUB_CLIENT_ID` | — | the GitHub OAuth app for sign-in; with the `GITHUB_CLIENT_SECRET` secret it turns sign-in on |
 | `RETENTION_DAYS` | `90` | days a board, its images and votes are kept after its last build |
 
 A private team server, for example:
@@ -77,6 +94,11 @@ curl -X DELETE -H "Authorization: Bearer $TOKEN" https://<server>/api/admin/boar
 # Stop board uploads from an address, and allow them again.
 curl -X PUT    -H "Authorization: Bearer $TOKEN" https://<server>/api/admin/bans/<ip>
 curl -X DELETE -H "Authorization: Bearer $TOKEN" https://<server>/api/admin/bans/<ip>
+
+# Deleting a board answers with its GitHub owner, if any. Ban that account (its token, sign-in and
+# boards stop working), and lift the ban.
+curl -X PUT    -H "Authorization: Bearer $TOKEN" https://<server>/api/admin/bans/github/<github id>
+curl -X DELETE -H "Authorization: Bearer $TOKEN" https://<server>/api/admin/bans/github/<github id>
 ```
 
 Worker logs are in the dashboard (Workers & Pages → review-board → Logs). Observability is on in `wrangler.jsonc`.

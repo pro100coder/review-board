@@ -6,7 +6,8 @@
 #   review-board decisions <review_dir>   reads the owner's votes back from the server
 # Optional settings come from the environment or ~/.config/review-board/env:
 #   REVIEW_BOARD_URL    your own server (SELF-HOSTING.md)
-#   REVIEW_BOARD_TOKEN  that server's admin token (skips its public limits)
+#   REVIEW_BOARD_TOKEN  your token from <server>/auth/ (private boards, live prototypes), or a
+#                       server's admin token (also skips its public limits)
 #   REVIEW_BOARD_ROOT   the folder the container may write to (default: below)
 set -eu
 env_file="${REVIEW_BOARD_ENV:-$HOME/.config/review-board/env}"

@@ -11,7 +11,7 @@ Fill the angle brackets. One subagent per group; groups never share files.
 > Hard rules
 > - Write ONLY under `<review dir>/<key>/`. Leave `<source dirs>` untouched.
 > - <Execution rule of the project, e.g. "everything runs via `docker compose exec -T <service> …`; the dev server is at http://localhost:<port> inside that container".> Screenshot helper: `<runtime> <review dir>/shot.mjs <url> <out.png> [w] [h] [selector|full|viewport] [scrollY] [focus]`. `focus` = CSS selector of the elements this item changes; the rest of the shot is blurred. Use it on both shots whenever the frame holds other items' changes.
-> - Prototypes are standalone files rendered from `file://…/<key>/proto/<id>.html` (inline CSS; fonts and images by relative path to the project).
+> - Prototypes are standalone files rendered from `file://…/<key>/proto/<id>.html` (inline CSS; fonts and images by relative path to the project). A prototype marked `live: true` is published as is, so it must be fully self-contained: CSS and JS inline, fonts and images as `data:` URLs, no network calls.
 > - Read <brand/design docs>. Take colours from the live page's computed styles when docs and page disagree, so the slider shows the redesign, not a recolour. Keep the real content; add no invented copy or numbers.
 > - Don't spawn subagents.
 >

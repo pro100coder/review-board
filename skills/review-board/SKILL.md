@@ -41,15 +41,16 @@ Done when: target, aspects, review dir and item groups (by page area, document o
 
 ## 2. Propose
 
-Per item, a **before** and an **after** of the same kind (`reference/items.md`):
+Per item, a **before** and an **after** of the same kind (`reference/items.md`). Something that does not exist yet (a new screen, a design from scratch) has only an **after**: leave `before` out.
 - **image**: screenshot of the current element, then a standalone prototype of the proposal shot in the **same frame**: same viewport, same clip box, the element at the same coordinates, `deviceScaleFactor` 2. Unchanged pixels then coincide under the slider, and only the change moves. Prototype keeps the real content; colours come from the live page's computed styles when docs disagree with the page. Capture scripts that hard-code 1x run at 2x with `--preload dpr2-preload.mjs`. When a prototype or page carries more than this item's change (several items share one prototype), pass the item's own elements as `focus` (a CSS selector) on both shots: everything else is blurred, so each card shows one difference.
 - **text**: current text and proposed text, verbatim.
+- **live**: when the proposal is about behaviour (clicks, states, animation), add `live: true` to its image item: the board then also runs its `proto` file. The prototype must inline everything (`data:` URLs for fonts and images). Live needs `REVIEW_BOARD_TOKEN`; without one, `build` names the sign-in page: tell the user and continue without `live`.
 
 More than one group or more than ~5 items → one subagent per group in parallel, briefed from `reference/brief.md` (Propose). Each writes only `<review dir>/<group>/`.
 
 Every capture command goes into `<review dir>/<group>/capture.sh`, so the whole board can be re-shot later.
 
-Done when: every item has before, after, problem, change in the user's language, every after image has been opened and checked (fonts, clipping, same frame as before), and `capture.sh` reproduces every image.
+Done when: every item has after, problem, change in the user's language (and before, unless it is new), every after image has been opened and checked (fonts, clipping, same frame as before), and `capture.sh` reproduces every image.
 
 ## 3. Build
 
@@ -59,7 +60,7 @@ Done when: `build` returns a url. A rebuild keeps the same url and moves `expire
 
 ## 4. Gate
 
-Give the user the link, the item count, and how to decide: on each card Apply / Skip / Discuss, comments, and Mark to circle or point at spots on Before and After; every mark gets its own number and must have a comment before it is saved; Previous / Next in the bottom bar (or K / J) step from card to card, and A / S / D apply, skip or discuss the card on screen; Finish review at the top when finished. Past reviews at the top lists the boards they opened in this browser. Also tell them the date from `expires`: the server deletes the board and its votes then (90 days after the last build), so the decisions must be read before it. The link is the only key to the board: anyone who has it can vote, so send it only to the user. Then stop. The next step starts only when the user says they have filled it in.
+Give the user the link, the item count, and how to decide: on each card Apply / Skip / Discuss, comments, and Mark to circle or point at spots on Before and After (on After alone for new screens); Live on cards with a prototype; every mark gets its own number and must have a comment before it is saved; Previous / Next in the bottom bar (or K / J) step from card to card, and A / S / D apply, skip or discuss the card on screen; Finish review at the top when finished. Past reviews at the top lists the boards they opened in this browser. Also tell them the date from `expires`: the server deletes the board and its votes then (90 days after the last build), so the decisions must be read before it. If `build` returned `private: true`, only the user's GitHub account opens the board. Otherwise the link is the only key: anyone who has it can vote, so send it only to the user. Then stop. The next step starts only when the user says they have filled it in.
 
 ## 5. Read decisions
 

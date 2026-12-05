@@ -41,7 +41,7 @@ await writeFile(path.join(dir, "copy", "manifest.json"), JSON.stringify([
 
 // Broken items are reported as errors, while the rest still builds into the page.
 const built = await buildBoard(dir);
-assert.match(built.errors.join("\n"), /copy-bad: text item needs before\/after strings/);
+assert.match(built.errors.join("\n"), /copy-bad: text item needs an after string/);
 assert.match(built.errors.join("\n"), /ui-skew: before is 600px wide, after 640px/);
 assert.match(built.warnings.join("\n"), /ui-grow: heights 240\/320, opens side by side/);
 assert.equal(built.items, 3);
