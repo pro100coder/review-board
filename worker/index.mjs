@@ -61,20 +61,18 @@ export class Board extends DurableObject {
 		return !stored ? 404 : stored === keyHash ? 200 : 401;
 	}
 	// file: img/<name>.webp or html/<name>.html. Both count toward the bytes, only images toward the count.
-	async addFile(file, size, maxBytes, maxCount) {
+	// login (HTML only) is checked and stored in the same call as the size, so a refused upload never
+	// signs the board. Returns [status, error] or null.
+	async addFile(file, size, maxBytes, maxCount, login) {
+		const author = login && (await this.ctx.storage.get("meta/login"));
+		if (author && author !== login) return [403, `this board's HTML comes from @${author}; @${login} cannot add to it`];
 		const [imgs, html] = await Promise.all(["meta/img/", "meta/html/"].map((prefix) => this.ctx.storage.list({ prefix })));
 		imgs.delete(`meta/${file}`);
 		html.delete(`meta/${file}`);
-		if (file.startsWith("img/") && imgs.size + 1 > maxCount) return `a board holds at most ${maxCount} images`;
-		if ([...imgs.values(), ...html.values()].reduce((a, b) => a + b, size) > maxBytes) return `a board holds at most ${maxBytes / 2 ** 20} MB of images and HTML`;
-		await this.ctx.storage.put(`meta/${file}`, size);
+		if (file.startsWith("img/") && imgs.size + 1 > maxCount) return [413, `a board holds at most ${maxCount} images`];
+		if ([...imgs.values(), ...html.values()].reduce((a, b) => a + b, size) > maxBytes) return [413, `a board holds at most ${maxBytes / 2 ** 20} MB of images and HTML`];
+		await this.ctx.storage.put({ [`meta/${file}`]: size, ...(login && { "meta/login": login }) });
 		return null;
-	}
-	// The first HTML upload signs the board with its GitHub login; later ones must come from it.
-	async author(login) {
-		const stored = await this.ctx.storage.get("meta/login");
-		if (!stored) await this.ctx.storage.put("meta/login", login);
-		return stored ?? login;
 	}
 	async htmlFiles() {
 		const files = await this.ctx.storage.list({ prefix: "meta/html/" });
@@ -250,10 +248,8 @@ async function agentApi(req, env, path) {
 		return json({ ok: true, expires });
 	}
 	const html = file.startsWith("html/");
-	if (html) {
-		const denied = await htmlAuthor(req, env, stub);
-		if (denied) return denied;
-	}
+	const login = html ? await githubLogin(req, env) : undefined;
+	if (login instanceof Response) return login;
 	const maxBytes = Number(env.BOARD_MAX_MB ?? 25) * 2 ** 20;
 	const maxFile = html ? HTML_MAX : maxBytes;
 	const tooLarge = () => json({ error: html ? `an HTML file holds at most ${HTML_MAX / 1024} KB` : "image too large" }, 413);
@@ -262,15 +258,15 @@ async function agentApi(req, env, path) {
 	if (bytes.length > maxFile) return tooLarge();
 	const tag = (from, to) => new TextDecoder().decode(bytes.subarray(from, to));
 	if (!html && (tag(0, 4) !== "RIFF" || tag(8, 12) !== "WEBP")) return json({ error: "images must be WebP" }, 415);
-	const over = await stub.addFile(file, bytes.length, maxBytes, Number(env.BOARD_MAX_IMAGES ?? 200));
-	if (over) return json({ error: over }, 413);
+	const refused = await stub.addFile(file, bytes.length, maxBytes, Number(env.BOARD_MAX_IMAGES ?? 200), login);
+	if (refused) return json({ error: refused[1] }, refused[0]);
 	await env.BOARDS.put(`${id}/${file}`, bytes, { httpMetadata: { contentType: html ? "text/html; charset=utf-8" : "image/webp" } });
 	return json({ ok: true });
 }
 
 // HTML is accepted only from a GitHub login, so every live card has a name behind it (ADR-0008).
-// Returns the refusal, or null when the caller may upload to this board.
-async function htmlAuthor(req, env, stub) {
+// Returns the login GitHub vouches for, or the refusal.
+async function githubLogin(req, env) {
 	if (!env.GITHUB_CLIENT_ID) return json({ error: "live HTML is off on this server (no GITHUB_CLIENT_ID); upload images instead" }, 501);
 	const token = req.headers.get("x-github-token");
 	const signIn = json({ error: "HTML needs a GitHub sign-in: run `bin/review-board login`" }, 401);
@@ -282,8 +278,7 @@ async function htmlAuthor(req, env, stub) {
 	if (r.status === 401) return signIn;
 	if (!r.ok) return json({ error: `GitHub did not confirm the sign-in (${r.status}); try again later` }, 502);
 	const { login } = await r.json();
-	const author = await stub.author(login);
-	return author === login ? null : json({ error: `this board's HTML comes from @${author}; @${login} cannot add to it` }, 403);
+	return typeof login === "string" ? login : json({ error: "GitHub answered without a login; try again later" }, 502);
 }
 
 async function adminApi(req, env, path) {

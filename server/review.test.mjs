@@ -242,14 +242,27 @@ test("login signs in with GitHub's device flow, asking for no scopes, and saves 
 	assert.deepEqual(code.form, { client_id: "Ov23liU7Dzen9QQd4ljB" }, "the server's client id, and no scope");
 });
 
+// A review dir with one live HTML card.
+const board = async (name) => {
+	const dir = path.join(root, name);
+	await cli("init", dir, "T", ui);
+	await writeFile(path.join(dir, "ui", "proto", "x.html"), "<!doctype html><body style='margin:0;background:#3c3'>live</body>");
+	await writeFile(path.join(dir, "ui", "manifest.json"), JSON.stringify([{ id: "ui-live", kind: "html", element: "Live", problem: "p", change: "c", before: "proto/x.html", after: "proto/x.html", viewport: "mobile", h: 200 }]));
+	return dir;
+};
+
+test("a wrong board key on an HTML upload is reported, not taken for a missing sign-in", async () => {
+	const dir = await board("h-key");
+	await cli("build", dir);
+	const file = path.join(dir, "board.json");
+	await writeFile(file, JSON.stringify({ ...JSON.parse(await readFile(file, "utf8")), key: "not-the-key" }));
+	const r = await run(["build", dir], { root, url, token: "", githubToken: "gho_alice" });
+	assert.equal(r.code, 1);
+	assert.match(r.out.error, /wrong board key/);
+	assert.match(await readFile(path.join(dir, "out", "board.json"), "utf8"), /"kind":"html"/, "the cards were not shot as a fallback");
+});
+
 test("build publishes html cards live with a GitHub token, and as WebP shots with the login hint without one", async () => {
-	const board = async (name) => {
-		const dir = path.join(root, name);
-		await cli("init", dir, "T", ui);
-		await writeFile(path.join(dir, "ui", "proto", "x.html"), "<!doctype html><body style='margin:0;background:#3c3'>live</body>");
-		await writeFile(path.join(dir, "ui", "manifest.json"), JSON.stringify([{ id: "ui-live", kind: "html", element: "Live", problem: "p", change: "c", before: "proto/x.html", after: "proto/x.html", viewport: "mobile", h: 200 }]));
-		return dir;
-	};
 	const live = await run(["build", await board("h1")], { root, url, token: "", githubToken: "gho_alice" });
 	assert.equal(live.code, 0, live.out.error);
 	assert.equal(live.out.hint, undefined);

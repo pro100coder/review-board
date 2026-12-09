@@ -31,6 +31,8 @@ A board may hold `kind:"html"` cards whose before and after are HTML files, show
 - Negative: HTML cards have no marks (marks are drawn onto screenshots) and no side-by-side mode.
 - Negative: a reported author can only be stopped with the existing IP ban or by deleting the board: no ban per login, no minimum account age and no hourly limit per login, by decision.
 - Negative: the device flow needs a GitHub OAuth App per server (no secret), registered by the server's owner.
+- Negative: `/user` accepts any valid GitHub token, not only one issued to this app (checking the app needs the client secret). The login is still a real GitHub account, but the token goes to whichever server `REVIEW_BOARD_URL` names, so a hostile server could replay it elsewhere for its scope-less lifetime.
+- Negative: browsers that send no `Sec-Fetch-Dest` (Safari before 16.4) show HTML cards as empty frames.
 
 ## Alternatives considered
 

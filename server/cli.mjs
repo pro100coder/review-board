@@ -80,7 +80,8 @@ async function publishBoard(cfg, dir) {
 	try {
 		return await publish(cfg, dir);
 	} catch (e) {
-		if (!e.html || ![401, 501].includes(e.status)) throw e;
+		// Only the sign-in refusal: a 401 for a wrong board key is an error to report, not a fallback.
+		if (!e.html || !(e.status === 501 || (e.status === 401 && /review-board login/.test(e.message)))) throw e;
 		return shots(e.status === 501 ? `HTML cards went up as screenshots: ${cfg.url} has live HTML off.` : LOGIN_HINT);
 	}
 }

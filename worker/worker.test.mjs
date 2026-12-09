@@ -163,12 +163,14 @@ test("uploaded HTML is served only into an iframe, sandboxed to an opaque origin
 test("HTML uploads need the board's key and a GitHub sign-in, and one board takes one author", async () => {
 	const b = await api.board();
 	assert.equal((await api.html({ id: b.id, key: "nope" }, "a.html")).status, 401, "the board key first");
+	assert.equal((await api.html(b, "big.html", "x".repeat(256 * 1024 + 1), "gho_bob")).status, 413);
+	assert.equal((await api.frame(b.id, "big.html")).status, 404);
 	for (const gh of [null, "gho_wrong"]) {
 		const r = await api.html(b, "a.html", page("a"), gh);
 		assert.equal(r.status, 401, `token ${gh}`);
 		assert.match((await r.json()).error, /bin\/review-board login/, "the error says how to sign in");
 	}
-	assert.equal((await api.html(b, "a.html")).status, 200, "alice signs the board's first HTML");
+	assert.equal((await api.html(b, "a.html")).status, 200, "alice signs the board's first HTML: bob's refused upload did not sign it");
 	const other = await api.html(b, "b.html", page("b"), "gho_bob");
 	assert.equal(other.status, 403, "another login cannot add HTML to alice's board");
 	assert.match((await other.json()).error, /alice/);
