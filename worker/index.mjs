@@ -1,10 +1,15 @@
 // review-board on Cloudflare Workers: a board service anyone's plugin can publish to. The page is
-// rendered here from the board's JSON and its WebP images, so no uploaded HTML is ever served.
+// rendered here from the board's JSON and its WebP images. Uploaded HTML (live cards, ADR-0008) is
+// served only into the page's iframes, sandboxed to an opaque origin with no network.
 // Agent side:
+//   GET  /api/config                                  {html, github_client_id}: the OAuth app for `login`
 //   POST /api/boards                                  a new board → {id, key, expires}. Limited to
 //                                                     CREATE_LIMIT_PER_HOUR per IP; `Bearer <API_TOKEN>`
 //                                                     skips the limit. PUBLIC_UPLOADS=false: API_TOKEN only
 //   PUT  /api/boards/<id>/img/<name>.webp   Bearer <key>   an image (BOARD_MAX_IMAGES, BOARD_MAX_MB)
+//   PUT  /api/boards/<id>/html/<name>.html  Bearer <key>   a live card's page, 256 KB, BOARD_MAX_MB; also
+//                                           X-GitHub-Token  needs a GitHub login, one per board; 501 when
+//                                                     GITHUB_CLIENT_ID is unset
 //   PUT  /api/boards/<id>/board.json        Bearer <key>   the board's data; publishes it → {expires}
 //   GET  /api/boards/<id>                   Bearer <key>   the votes: {decisions, comments, state}
 //   DELETE /api/boards/<id>                 Bearer <key>   delete the board now
@@ -12,7 +17,7 @@
 //   DELETE /api/admin/boards/<id>                     delete a board now (an abuse report)
 //   PUT|DELETE /api/admin/bans/<ip>                   stop or allow board uploads from an address
 // Owner side, the board's random UUID in the link is the only key:
-//   GET /b/<id>/, /b/<id>/img/<name>.webp
+//   GET /b/<id>/, /b/<id>/img/<name>.webp, /b/<id>/html/<name>.html (Sec-Fetch-Dest: iframe only)
 //   GET|POST /b/<id>/api/<collection>, PUT|DELETE /b/<id>/api/<collection>/<doc>  (server/shim.js)
 // A board, its images and votes are deleted RETENTION_DAYS (90) after its last publish.
 import { DurableObject } from "cloudflare:workers";
@@ -25,8 +30,11 @@ const MAX_BODY = 1_000_000;
 const ID = "[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}";
 const IMG = "img/[A-Za-z0-9_.-]+\\.webp";
 const KEY = /^[a-z0-9-]{1,100}$/;
+const HTML = "html/[A-Za-z0-9_.-]+\\.html";
 const IMG_RE = new RegExp(`^${IMG}$`);
-const AGENT_PATH = new RegExp(`^/api/boards/(${ID})(?:/(${IMG}|board\\.json))?$`);
+const HTML_RE = new RegExp(`^${HTML}$`);
+const HTML_MAX = 256 * 1024;
+const AGENT_PATH = new RegExp(`^/api/boards/(${ID})(?:/(${IMG}|${HTML}|board\\.json))?$`);
 const ADMIN_BOARD_PATH = new RegExp(`^/api/admin/boards/(${ID})$`);
 const OWNER_PATH = new RegExp(`^/b/(${ID})/(.*)$`);
 
@@ -52,13 +60,25 @@ export class Board extends DurableObject {
 		const stored = await this.ctx.storage.get("meta/key");
 		return !stored ? 404 : stored === keyHash ? 200 : 401;
 	}
-	async addImage(name, size, maxBytes, maxCount) {
-		const sizes = await this.ctx.storage.list({ prefix: "meta/img/" });
-		sizes.delete(`meta/img/${name}`);
-		if (sizes.size + 1 > maxCount) return `a board holds at most ${maxCount} images`;
-		if ([...sizes.values()].reduce((a, b) => a + b, size) > maxBytes) return `a board holds at most ${maxBytes / 2 ** 20} MB of images`;
-		await this.ctx.storage.put(`meta/img/${name}`, size);
+	// file: img/<name>.webp or html/<name>.html. Both count toward the bytes, only images toward the count.
+	async addFile(file, size, maxBytes, maxCount) {
+		const [imgs, html] = await Promise.all(["meta/img/", "meta/html/"].map((prefix) => this.ctx.storage.list({ prefix })));
+		imgs.delete(`meta/${file}`);
+		html.delete(`meta/${file}`);
+		if (file.startsWith("img/") && imgs.size + 1 > maxCount) return `a board holds at most ${maxCount} images`;
+		if ([...imgs.values(), ...html.values()].reduce((a, b) => a + b, size) > maxBytes) return `a board holds at most ${maxBytes / 2 ** 20} MB of images and HTML`;
+		await this.ctx.storage.put(`meta/${file}`, size);
 		return null;
+	}
+	// The first HTML upload signs the board with its GitHub login; later ones must come from it.
+	async author(login) {
+		const stored = await this.ctx.storage.get("meta/login");
+		if (!stored) await this.ctx.storage.put("meta/login", login);
+		return stored ?? login;
+	}
+	async htmlFiles() {
+		const files = await this.ctx.storage.list({ prefix: "meta/html/" });
+		return { files: [...files.keys()].map((k) => k.slice(5)), login: await this.ctx.storage.get("meta/login") };
 	}
 	list(name) {
 		return this.ctx.storage.list({ prefix: `${name}/` }).then((m) =>
@@ -136,7 +156,8 @@ async function readJson(req) {
 
 // The board data is the only uploaded thing the page reads. Everything is checked to the type the
 // template expects (numbers end up in style attributes) and unknown fields are dropped.
-function cleanBoard(d) {
+// htmlFiles: the html/<name>.html files uploaded to this board, the only ones an html card may name.
+function cleanBoard(d, htmlFiles) {
 	const text = (v, max, name, optional) => {
 		if (optional && v == null) return undefined;
 		if (typeof v !== "string" || v.length > max) throw fail(400, `${name}: expected text up to ${max} characters`);
@@ -168,9 +189,15 @@ function cleanBoard(d) {
 		if (it.kind === "image") {
 			for (const f of ["before", "after"]) out[f] = img(it[f], `${id}: ${f}`);
 			for (const f of ["bw", "bh", "aw", "ah", "scale"]) out[f] = num(it[f], `${id}: ${f}`);
+		} else if (it.kind === "html") {
+			for (const f of ["before", "after"]) {
+				if (typeof it[f] !== "string" || !HTML_RE.test(it[f]) || !htmlFiles.includes(it[f])) throw fail(400, `${id}: ${f}: expected html/<name>.html uploaded to this board`);
+				out[f] = it[f];
+			}
+			for (const f of ["w", "h"]) out[f] = num(it[f], `${id}: ${f}`);
 		} else if (it.kind === "text") {
 			for (const f of ["before", "after"]) out[f] = text(it[f], 20000, `${id}: ${f}`);
-		} else throw fail(400, `${id}: kind must be image or text`);
+		} else throw fail(400, `${id}: kind must be image, html or text`);
 		return out;
 	});
 	return { title: text(d.title, 300, "title"), lead: text(d.lead ?? "", 2000, "lead"), groups, items };
@@ -198,6 +225,7 @@ async function createBoard(req, env) {
 
 async function agentApi(req, env, path) {
 	if (path === "/api/boards" && req.method === "POST") return createBoard(req, env);
+	if (path === "/api/config" && req.method === "GET") return json({ html: !!env.GITHUB_CLIENT_ID, github_client_id: env.GITHUB_CLIENT_ID || null });
 	const m = path.match(AGENT_PATH);
 	if (!m) return notFound();
 	const [, id, file] = m;
@@ -212,21 +240,50 @@ async function agentApi(req, env, path) {
 	if (req.method !== "PUT" || !file) return notFound();
 	if (await limiter(env, clientIp(req)).banned()) return blocked();
 	if (file === "board.json") {
-		const doc = cleanBoard(await readJson(req));
+		const { files, login } = await stub.htmlFiles();
+		const doc = cleanBoard(await readJson(req), files);
 		const expires = await stub.keep(days(env));
 		// The page lists it in Past reviews, so the owner knows until when the board stays.
-		await env.BOARDS.put(`${id}/board.json`, JSON.stringify({ ...doc, expires }));
+		// htmlBy comes from the login GitHub vouched for, never from the uploaded data.
+		const by = doc.items.some((it) => it.kind === "html") ? { htmlBy: login } : {};
+		await env.BOARDS.put(`${id}/board.json`, JSON.stringify({ ...doc, ...by, expires }));
 		return json({ ok: true, expires });
 	}
+	const html = file.startsWith("html/");
+	if (html) {
+		const denied = await htmlAuthor(req, env, stub);
+		if (denied) return denied;
+	}
 	const maxBytes = Number(env.BOARD_MAX_MB ?? 25) * 2 ** 20;
-	if (Number(req.headers.get("content-length") ?? 0) > maxBytes) return json({ error: "image too large" }, 413);
+	const maxFile = html ? HTML_MAX : maxBytes;
+	const tooLarge = () => json({ error: html ? `an HTML file holds at most ${HTML_MAX / 1024} KB` : "image too large" }, 413);
+	if (Number(req.headers.get("content-length") ?? 0) > maxFile) return tooLarge();
 	const bytes = new Uint8Array(await req.arrayBuffer());
+	if (bytes.length > maxFile) return tooLarge();
 	const tag = (from, to) => new TextDecoder().decode(bytes.subarray(from, to));
-	if (tag(0, 4) !== "RIFF" || tag(8, 12) !== "WEBP") return json({ error: "images must be WebP" }, 415);
-	const over = await stub.addImage(file.slice(4), bytes.length, maxBytes, Number(env.BOARD_MAX_IMAGES ?? 200));
+	if (!html && (tag(0, 4) !== "RIFF" || tag(8, 12) !== "WEBP")) return json({ error: "images must be WebP" }, 415);
+	const over = await stub.addFile(file, bytes.length, maxBytes, Number(env.BOARD_MAX_IMAGES ?? 200));
 	if (over) return json({ error: over }, 413);
-	await env.BOARDS.put(`${id}/${file}`, bytes, { httpMetadata: { contentType: "image/webp" } });
+	await env.BOARDS.put(`${id}/${file}`, bytes, { httpMetadata: { contentType: html ? "text/html; charset=utf-8" : "image/webp" } });
 	return json({ ok: true });
+}
+
+// HTML is accepted only from a GitHub login, so every live card has a name behind it (ADR-0008).
+// Returns the refusal, or null when the caller may upload to this board.
+async function htmlAuthor(req, env, stub) {
+	if (!env.GITHUB_CLIENT_ID) return json({ error: "live HTML is off on this server (no GITHUB_CLIENT_ID); upload images instead" }, 501);
+	const token = req.headers.get("x-github-token");
+	const signIn = json({ error: "HTML needs a GitHub sign-in: run `bin/review-board login`" }, 401);
+	if (!token) return signIn;
+	// Tests point GITHUB_API at a fake; the deployed Worker asks GitHub itself.
+	const r = await fetch(`${env.GITHUB_API ?? "https://api.github.com"}/user`, {
+		headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "user-agent": "review-board" },
+	});
+	if (r.status === 401) return signIn;
+	if (!r.ok) return json({ error: `GitHub did not confirm the sign-in (${r.status}); try again later` }, 502);
+	const { login } = await r.json();
+	const author = await stub.author(login);
+	return author === login ? null : json({ error: `this board's HTML comes from @${author}; @${login} cannot add to it` }, 403);
 }
 
 async function adminApi(req, env, path) {
@@ -245,6 +302,8 @@ async function adminApi(req, env, path) {
 }
 
 const PRIVATE = { "cache-control": "no-store", "referrer-policy": "no-referrer", "x-robots-tag": "noindex", "x-content-type-options": "nosniff" };
+// No allow-same-origin, allow-forms, allow-popups or allow-top-navigation: scripts run, nothing leaves.
+const SANDBOX = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; frame-ancestors 'self'; base-uri 'none'";
 
 async function page(env, id) {
 	const obj = await env.BOARDS.get(`${id}/board.json`);
@@ -253,7 +312,7 @@ async function page(env, id) {
 	const tag = `<script nonce="${nonce}">`;
 	// The nonce goes into the template before the data, so text in the data never gets one.
 	const html = renderBoard(TEMPLATE.replaceAll("<script>", tag), await obj.json(), `${tag}${SHIM}</script>`);
-	const csp = `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
+	const csp = `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
 	return new Response(html, { headers: { ...PRIVATE, "content-type": "text/html; charset=utf-8", "content-security-policy": csp } });
 }
 
@@ -265,6 +324,12 @@ async function ownerApi(req, env, path) {
 	if (req.method === "GET" && IMG_RE.test(rest)) {
 		const obj = await env.BOARDS.get(`${id}/${rest}`);
 		return obj ? new Response(obj.body, { headers: { ...PRIVATE, "content-type": "image/webp" } }) : notFound();
+	}
+	// Only as the board's iframe: opened by link as a page, the file shows nothing (no phishing page
+	// on this domain), and inside the frame it has an opaque origin and no network.
+	if (req.method === "GET" && HTML_RE.test(rest)) {
+		const obj = req.headers.get("sec-fetch-dest") === "iframe" && (await env.BOARDS.get(`${id}/${rest}`));
+		return obj ? new Response(obj.body, { headers: { ...PRIVATE, "content-type": "text/html; charset=utf-8", "content-security-policy": SANDBOX } }) : notFound();
 	}
 	const api = rest.match(/^api\/([a-z]+)(?:\/([^/]+))?$/);
 	if (!api || !COLLECTIONS.includes(api[1])) return notFound();

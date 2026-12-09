@@ -19,6 +19,8 @@ Item schema: `reference/items.md`. Subagent briefs: `reference/brief.md`.
 
 **Config.** None is needed. `~/.config/review-board/env` may set `REVIEW_BOARD_URL` (the user's own server) and `REVIEW_BOARD_TOKEN` (its admin token). If `build` fails with a 401, a 403, a 429 or `cannot reach the board server`, stop and tell the user the error: the server, its limits and the token are theirs to sort out (the plugin's SELF-HOSTING.md).
 
+**Live HTML.** An `html` card shows the before and after pages live on the board, so the user can click, hover and type in them. It goes up live only after the user signed in with GitHub once: `<plugin dir>/bin/review-board login` (interactive: GitHub asks them to enter a code, so the user runs it, as `! <plugin dir>/bin/review-board login`; never run it yourself). Without a sign-in, `build` still publishes: it shoots each html card and returns a `hint`. Then add one line to your reply: `! <plugin dir>/bin/review-board login` turns on live HTML. Never wait for the sign-in. A 403 on an HTML upload means another GitHub login already put HTML on this board: tell the user.
+
 **Paths.** Run the commands from the project. They see only one folder, mounted at the same path: the git repo you run them in (or the current folder outside git). The review dir must live under it: `design/review-<YYYY-MM-DD>-<slug>/` inside the project. With no project (the current folder is the home dir), use `~/.local/share/review-board/<slug>/`. Pass absolute paths; an error names the folder that is allowed.
 
 **Privacy.** On the public server the board's screenshots and text are stored by a third party for 90 days and open to anyone with the link. If the user's material is confidential (unreleased client work, secrets on screen), say so and ask before the first `build`.
@@ -43,6 +45,7 @@ Done when: target, aspects, review dir and item groups (by page area, document o
 
 Per item, a **before** and an **after** of the same kind (`reference/items.md`):
 - **image**: screenshot of the current element, then a standalone prototype of the proposal shot in the **same frame**: same viewport, same clip box, the element at the same coordinates, `deviceScaleFactor` 2. Unchanged pixels then coincide under the slider, and only the change moves. Prototype keeps the real content; colours come from the live page's computed styles when docs disagree with the page. Capture scripts that hard-code 1x run at 2x with `--preload dpr2-preload.mjs`. When a prototype or page carries more than this item's change (several items share one prototype), pass the item's own elements as `focus` (a CSS selector) on both shots: everything else is blurred, so each card shows one difference.
+- **html**: when the change is about behaviour (menus, forms, hover and focus states, animation), a standalone HTML file for the current state and one for the proposal, both in the same frame (`viewport`, `h`). Each file is self-contained (inline CSS, JS, images as `data:` URLs, at most 256 KB): it runs with no network. Open both in a browser before the build.
 - **text**: current text and proposed text, verbatim.
 
 More than one group or more than ~5 items → one subagent per group in parallel, briefed from `reference/brief.md` (Propose). Each writes only `<review dir>/<group>/`.
@@ -55,7 +58,7 @@ Done when: every item has before, after, problem, change in the user's language,
 
 `build`. Errors withhold the url: fix each and rebuild. Read the warnings and fix what is yours to fix; a `heights … opens side by side` warning is fine when the change itself changes height.
 
-Done when: `build` returns a url. A rebuild keeps the same url and moves `expires` forward; only a board the server has already deleted comes back under a new url.
+Done when: `build` returns a url (and, if it returned a `hint`, the login line is in your reply). A rebuild keeps the same url and moves `expires` forward; only a board the server has already deleted comes back under a new url.
 
 ## 4. Gate
 

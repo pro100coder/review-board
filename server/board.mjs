@@ -4,8 +4,9 @@
 //   <group>/manifest.json          items (schema in skills/review-board/reference/items.md)
 //   out/                           the built page; marks/  marks drawn onto screenshots
 import { existsSync } from "node:fs";
-import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { chromium } from "playwright";
 import { renderBoard } from "./render.mjs";
 
@@ -13,8 +14,34 @@ const here = path.dirname(new URL(import.meta.url).pathname);
 const SEVERITIES = ["high", "medium", "low"];
 // Chromium canvases stop at 32767px a side; taller shots are cut there.
 const MAX_H = 32000;
+// The Worker's limit per HTML file.
+const HTML_MAX = 256 * 1024;
 const pngSize = (buf) => ({ w: buf.readUInt32BE(16), h: buf.readUInt32BE(20) });
 export const readJson = async (file) => JSON.parse(await readFile(file, "utf8"));
+const writePage = async (out, data) => {
+	await writeFile(path.join(out, "board.json"), JSON.stringify(data));
+	await writeFile(path.join(out, "index.html"), renderBoard(await readFile(path.join(here, "board.template.html"), "utf8"), data));
+};
+
+// A PNG as out/img/<base>.webp, encoded by the page's canvas.
+async function toWebp(page, buf, out, base) {
+	const { w, h } = pngSize(buf);
+	const webp = await page.evaluate(
+		async ([data, maxH]) => {
+			const img = new Image();
+			img.src = data;
+			await img.decode();
+			const c = document.createElement("canvas");
+			c.width = img.naturalWidth;
+			c.height = Math.min(img.naturalHeight, maxH);
+			c.getContext("2d").drawImage(img, 0, 0);
+			return c.toDataURL("image/webp", 0.92).split(",")[1];
+		},
+		[`data:image/png;base64,${buf.toString("base64")}`, MAX_H],
+	);
+	await writeFile(path.join(out, "img", `${base}.webp`), Buffer.from(webp, "base64"));
+	return { file: `img/${base}.webp`, w, h: Math.min(h, MAX_H) };
+}
 
 // Review dirs must sit under root: it is the only host folder the container sees.
 export function inRoot(root, dir) {
@@ -78,25 +105,7 @@ export async function buildBoard(dir) {
 
 	const browser = await chromium.launch();
 	const page = await browser.newPage();
-	async function encode(src, base) {
-		const buf = await readFile(src);
-		const { w, h } = pngSize(buf);
-		const webp = await page.evaluate(
-			async ([data, maxH]) => {
-				const img = new Image();
-				img.src = data;
-				await img.decode();
-				const c = document.createElement("canvas");
-				c.width = img.naturalWidth;
-				c.height = Math.min(img.naturalHeight, maxH);
-				c.getContext("2d").drawImage(img, 0, 0);
-				return c.toDataURL("image/webp", 0.92).split(",")[1];
-			},
-			[`data:image/png;base64,${buf.toString("base64")}`, MAX_H],
-		);
-		await writeFile(path.join(out, "img", `${base}.webp`), Buffer.from(webp, "base64"));
-		return { file: `img/${base}.webp`, w, h: Math.min(h, MAX_H) };
-	}
+	const encode = async (src, base) => toWebp(page, await readFile(src), out, base);
 
 	const items = [];
 	const ids = new Set();
@@ -133,13 +142,37 @@ export async function buildBoard(dir) {
 				// Same threshold as startMode() in the template: a 1–2px rounding difference keeps the slider.
 				if (Math.abs(b.h - a.h) > 2 * scale) warnings.push(`${it.id}: heights ${b.h}/${a.h}, opens side by side`);
 				Object.assign(item, { before: b.file, after: a.file, bw: b.w, bh: b.h, aw: a.w, ah: a.h, scale });
+			} else if (it.kind === "html") {
+				const h = it.h ?? 600;
+				if (typeof h !== "number" || !(h > 0 && h <= MAX_H)) {
+					errors.push(`${it.id}: h must be a height in pixels up to ${MAX_H}`);
+					continue;
+				}
+				const files = [it.before, it.after].map((f) => path.join(dir, it.group, String(f)));
+				const missing = files.findIndex((f) => !existsSync(f));
+				if (missing >= 0) {
+					errors.push(`${it.id}: missing HTML file ${[it.before, it.after][missing]}`);
+					continue;
+				}
+				const big = (await Promise.all(files.map((f) => stat(f)))).findIndex((s) => s.size > HTML_MAX);
+				if (big >= 0) {
+					errors.push(`${it.id}: ${[it.before, it.after][big]} is over ${HTML_MAX / 1024} KB`);
+					continue;
+				}
+				await mkdir(path.join(out, "html"), { recursive: true });
+				for (const [side, f] of [["before", files[0]], ["after", files[1]]]) {
+					item[side] = `html/${it.id}-${side}.html`;
+					await copyFile(f, path.join(out, item[side]));
+				}
+				// One frame for both sides, like a pair of shots: a phone or a desktop window.
+				Object.assign(item, { w: it.viewport === "mobile" ? 390 : 1280, h });
 			} else if (it.kind === "text") {
 				if (typeof it.before !== "string" || typeof it.after !== "string") {
 					errors.push(`${it.id}: text item needs before/after strings`);
 					continue;
 				}
 			} else {
-				errors.push(`${it.id}: kind ${it.kind}, expected image or text`);
+				errors.push(`${it.id}: kind ${it.kind}, expected image, html or text`);
 				continue;
 			}
 			// Relative: the board is uploaded, and an absolute path would carry the user's home dir.
@@ -151,10 +184,36 @@ export async function buildBoard(dir) {
 	}
 
 	// board.json is what the Worker gets; index.html is the same page as a local preview.
-	const data = { title: board.title, lead: board.lead ?? "", groups: board.groups, items };
-	await writeFile(path.join(out, "board.json"), JSON.stringify(data));
-	await writeFile(path.join(out, "index.html"), renderBoard(await readFile(path.join(here, "board.template.html"), "utf8"), data));
+	await writePage(out, { title: board.title, lead: board.lead ?? "", groups: board.groups, items });
 	return { items: items.length, errors, warnings };
+}
+
+// The fallback when live HTML cannot go up (no GitHub sign-in, or the server has it off): every html
+// card in out/ becomes an image card, shot at 2x in its own frame, as if the agent had shot it.
+export async function htmlToImages(dir) {
+	const out = path.join(dir, "out");
+	const data = await readJson(path.join(out, "board.json"));
+	const browser = await chromium.launch();
+	try {
+		const enc = await browser.newPage();
+		const shot = await browser.newPage({ deviceScaleFactor: 2 });
+		for (const [i, it] of data.items.entries()) {
+			if (it.kind !== "html") continue;
+			const { w, h, ...rest } = it;
+			await shot.setViewportSize({ width: w, height: h });
+			const sides = {};
+			for (const side of ["before", "after"]) {
+				await shot.goto(pathToFileURL(path.join(out, it[side])).href);
+				sides[side] = await toWebp(enc, await shot.screenshot(), out, `${it.id}-${side}`);
+			}
+			const { before: b, after: a } = sides;
+			data.items[i] = { ...rest, kind: "image", before: b.file, after: a.file, bw: b.w, bh: b.h, aw: a.w, ah: a.h, scale: 2 };
+		}
+	} finally {
+		await browser.close();
+	}
+	await rm(path.join(out, "html"), { recursive: true, force: true });
+	await writePage(out, data);
 }
 
 // A comment carries `marks` (several strokes); boards from the Artifact era saved one `mark`.

@@ -4,7 +4,8 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, before, test } from "node:test";
@@ -13,7 +14,22 @@ import { unstable_startWorker } from "wrangler";
 import { run } from "./cli.mjs";
 
 const TOKEN = "test-token";
-let root, worker, url, browser;
+let root, worker, url, browser, gh;
+// Stands in for github.com (device flow) and api.github.com (/user). The first poll is still pending,
+// as when the user has not entered the code yet.
+const LOGINS = { gho_alice: "alice" };
+const asked = [];
+const github = createServer(async (req, res) => {
+	let body = "";
+	for await (const c of req) body += c;
+	const form = Object.fromEntries(new URLSearchParams(body));
+	asked.push({ path: req.url, form });
+	const send = (status, data) => res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(data));
+	if (req.url === "/login/device/code") return send(200, { device_code: "dev-1", user_code: "ABCD-1234", verification_uri: "https://github.com/login/device", expires_in: 900, interval: 0 });
+	if (req.url === "/login/oauth/access_token") return send(200, asked.filter((a) => a.path === req.url).length < 2 ? { error: "authorization_pending" } : { access_token: "gho_alice", token_type: "bearer", scope: "" });
+	const login = req.url === "/user" && LOGINS[req.headers.authorization?.replace(/^Bearer /, "")];
+	send(login ? 200 : 401, login ? { login } : { message: "Bad credentials" });
+});
 const cli = async (...args) => {
 	// No token: anyone's plugin publishes to a public server.
 	const r = await run(args, { root, url, token: "" });
@@ -36,9 +52,12 @@ const ui = JSON.stringify({ ui: "UI" });
 before(async () => {
 	root = await mkdtemp(path.join(tmpdir(), "rb-"));
 	browser = await chromium.launch();
+	github.listen(0, "127.0.0.1");
+	await new Promise((r) => github.once("listening", r));
+	gh = `http://127.0.0.1:${github.address().port}`;
 	worker = await unstable_startWorker({
 		config: new URL("../worker/wrangler.jsonc", import.meta.url).pathname,
-		bindings: { API_TOKEN: { type: "plain_text", value: TOKEN } },
+		bindings: { API_TOKEN: { type: "plain_text", value: TOKEN }, GITHUB_API: { type: "plain_text", value: gh } },
 		dev: { server: { hostname: "127.0.0.1", port: 0 }, inspector: false, persist: false },
 	});
 	url = (await worker.url).origin;
@@ -46,6 +65,7 @@ before(async () => {
 after(async () => {
 	await worker?.dispose();
 	await browser?.close();
+	github.close();
 });
 
 test("init scaffolds groups and refuses an existing board or a dir outside the root", async () => {
@@ -207,4 +227,42 @@ test("the cli prints one JSON result and fails the process on errors", async () 
 	const code = await new Promise((r) => child.once("exit", r));
 	assert.equal(code, 1);
 	assert.match(JSON.parse(Buffer.concat(out).toString()).error, /not built yet/);
+});
+
+test("login signs in with GitHub's device flow, asking for no scopes, and saves the token", async () => {
+	const envFile = path.join(root, "cfg", "env");
+	await mkdir(path.dirname(envFile));
+	await writeFile(envFile, "REVIEW_BOARD_URL=https://boards.example\nREVIEW_BOARD_GITHUB_TOKEN=gho_old\n");
+	const r = await run(["login"], { root, url, token: "", github: gh, envFile });
+	assert.equal(r.code, 0, r.out.error);
+	assert.equal(await readFile(envFile, "utf8"), "REVIEW_BOARD_URL=https://boards.example\nREVIEW_BOARD_GITHUB_TOKEN=gho_alice\n", "the old token is replaced, other settings stay");
+	assert.equal((await stat(envFile)).mode & 0o777, 0o600, "only the user reads the token");
+	assert.ok(!JSON.stringify(r.out).includes("gho_alice"), "the token is not printed");
+	const [code] = asked.filter((a) => a.path === "/login/device/code");
+	assert.deepEqual(code.form, { client_id: "Ov23liU7Dzen9QQd4ljB" }, "the server's client id, and no scope");
+});
+
+test("build publishes html cards live with a GitHub token, and as WebP shots with the login hint without one", async () => {
+	const board = async (name) => {
+		const dir = path.join(root, name);
+		await cli("init", dir, "T", ui);
+		await writeFile(path.join(dir, "ui", "proto", "x.html"), "<!doctype html><body style='margin:0;background:#3c3'>live</body>");
+		await writeFile(path.join(dir, "ui", "manifest.json"), JSON.stringify([{ id: "ui-live", kind: "html", element: "Live", problem: "p", change: "c", before: "proto/x.html", after: "proto/x.html", viewport: "mobile", h: 200 }]));
+		return dir;
+	};
+	const live = await run(["build", await board("h1")], { root, url, token: "", githubToken: "gho_alice" });
+	assert.equal(live.code, 0, live.out.error);
+	assert.equal(live.out.hint, undefined);
+	const page = await (await fetch(live.out.url)).text();
+	assert.match(page, /"kind":"html"/);
+	assert.match(page, /"htmlBy":"alice"/);
+	assert.equal((await fetch(new URL("html/ui-live-after.html", live.out.url), { headers: { "sec-fetch-dest": "iframe" } })).status, 200);
+
+	for (const githubToken of ["gho_revoked", ""]) {
+		const r = await run(["build", await board(`h-${githubToken || "none"}`)], { root, url, token: "", githubToken });
+		assert.equal(r.code, 0, r.out.error);
+		assert.match(r.out.hint, /! bin\/review-board login/, `token ${githubToken || "none"}: the reply tells how to turn live HTML on`);
+		assert.match(await (await fetch(r.out.url)).text(), /"kind":"image"/, "the review still goes up, as shots");
+		assert.equal((await fetch(new URL("img/ui-live-after.webp", r.out.url))).status, 200);
+	}
 });

@@ -2,10 +2,21 @@
 // by wrangler with the real wrangler.jsonc (R2 and the Durable Objects are simulated by workerd).
 // Run: docker compose run --rm board sh -c 'node --test server/*.test.mjs worker/*.test.mjs'
 import assert from "node:assert/strict";
+import { createServer } from "node:http";
 import { after, before, test } from "node:test";
 import { unstable_startWorker } from "wrangler";
 
 const ADMIN = "admin-token";
+// Stands in for api.github.com/user: two signed-in users, every other token is refused.
+const LOGINS = { "gho_alice": "alice", "gho_bob": "bob" };
+const github = createServer((req, res) => {
+	const login = req.url === "/user" && LOGINS[req.headers.authorization?.replace(/^Bearer /, "")];
+	res.writeHead(login ? 200 : 401, { "content-type": "application/json" });
+	res.end(JSON.stringify(login ? { login, id: 1 } : { message: "Bad credentials" }));
+}).listen(0, "127.0.0.1");
+const GITHUB_API = await new Promise((r) => github.once("listening", () => r(`http://127.0.0.1:${github.address().port}`)));
+const SANDBOX = "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; frame-ancestors 'self'; base-uri 'none'";
+const page = (title) => `<!doctype html><title>${title}</title><button onclick="this.textContent='hi'">${title}</button>`;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 // The smallest byte run the Worker takes for WebP: a RIFF header naming WEBP.
 const webp = (size = 16) => {
@@ -24,21 +35,22 @@ const data = (extra = {}) => ({
 	],
 	...extra,
 });
+const htmlItem = (extra = {}) => ({ id: "ui-live", group: "ui", kind: "html", element: "Live", problem: "p", change: "c", before: "html/ui-live-before.html", after: "html/ui-live-after.html", w: 1280, h: 600, ...extra });
 
 const start = (vars = {}) =>
 	unstable_startWorker({
 		config: new URL("./wrangler.jsonc", import.meta.url).pathname,
-		bindings: Object.fromEntries(Object.entries({ API_TOKEN: ADMIN, ...vars }).map(([k, value]) => [k, { type: "plain_text", value }])),
+		bindings: Object.fromEntries(Object.entries({ API_TOKEN: ADMIN, GITHUB_API, ...vars }).map(([k, value]) => [k, { type: "plain_text", value }])),
 		dev: { server: { hostname: "127.0.0.1", port: 0 }, inspector: false, persist: false },
 	});
 
 // One client per running Worker: `ip` is the address the Worker sees (CF-Connecting-IP).
 const client = (base, ip = "203.0.113.1") => {
-	const call = (p, { method = "GET", body, auth } = {}) =>
+	const call = (p, { method = "GET", body, auth, headers } = {}) =>
 		fetch(`${base}${p}`, {
 			method,
 			body: body === undefined || body instanceof Uint8Array || typeof body === "string" ? body : JSON.stringify(body),
-			headers: { "cf-connecting-ip": ip, ...(auth && { authorization: `Bearer ${auth}` }) },
+			headers: { "cf-connecting-ip": ip, ...(auth && { authorization: `Bearer ${auth}` }), ...headers },
 		});
 	const create = (auth) => call("/api/boards", { method: "POST", auth });
 	return {
@@ -50,6 +62,9 @@ const client = (base, ip = "203.0.113.1") => {
 			return r.json();
 		},
 		img: ({ id, key }, name, bytes = webp()) => call(`/api/boards/${id}/img/${name}`, { method: "PUT", body: bytes, auth: key }),
+		html: ({ id, key }, name, body = page(name), gh = "gho_alice") => call(`/api/boards/${id}/html/${name}`, { method: "PUT", body, auth: key, headers: gh && { "x-github-token": gh } }),
+		// What a browser sends for <iframe src>; a link opened as a page says "document".
+		frame: (id, name, dest = "iframe") => call(`/b/${id}/html/${name}`, { headers: dest && { "sec-fetch-dest": dest } }),
 		publish: ({ id, key }, body = data()) => call(`/api/boards/${id}/board.json`, { method: "PUT", body, auth: key }),
 		votes: ({ id, key }) => call(`/api/boards/${id}`, { auth: key }),
 		vote: (id, p, method = "GET", body) => call(`/b/${id}/api/${p}`, { method, body }),
@@ -61,7 +76,10 @@ before(async () => {
 	worker = await start();
 	api = client((await worker.url).origin);
 });
-after(() => worker?.dispose());
+after(async () => {
+	await worker?.dispose();
+	github.close();
+});
 
 test("anyone creates a board without a token and publishes it with the board's own key", async () => {
 	const res = await api.create();
@@ -96,9 +114,10 @@ test("a board takes uploads and gives votes only to its own key", async () => {
 	assert.equal((await api.call(`/b/${b.id}/`)).status, 404, "nothing is served before the first publish");
 });
 
-test("the page is the Worker's own template: no uploaded HTML, no script from the data", async () => {
+test("the page is the Worker's own template, with no script from the data; uploaded HTML lives only under /html/", async () => {
 	const b = await api.board();
-	assert.equal((await api.call(`/api/boards/${b.id}/index.html`, { method: "PUT", body: "<script>x</script>", auth: b.key })).status, 404);
+	assert.equal((await api.call(`/api/boards/${b.id}/index.html`, { method: "PUT", body: "<script>x</script>", auth: b.key, headers: { "x-github-token": "gho_alice" } })).status, 404, "HTML goes only to html/<name>.html");
+	assert.equal((await api.html(b, "x.htm")).status, 404);
 	assert.equal((await api.img(b, "x.webp", new TextEncoder().encode("<!doctype html><script>"))).status, 415, "images must be WebP");
 	assert.equal((await api.img(b, "..%2Fboard.json")).status, 404);
 
@@ -124,6 +143,73 @@ test("the page is the Worker's own template: no uploaded HTML, no script from th
 	assert.match(html, /<title>&lt;\/script&gt;&lt;script&gt;alert\(1\)&lt;\/script&gt;<\/title>/, "the title is escaped text");
 	assert.doesNotMatch(html, /extra/, "fields the page does not use are dropped");
 	assert.notEqual(nonce, (await api.call(`/b/${b.id}/`)).headers.get("content-security-policy").match(/nonce-([^']+)/)[1], "a fresh nonce per response");
+	assert.match(res.headers.get("content-security-policy"), /(^|; )frame-src 'self'(;|$)/, "the page frames only its own HTML cards");
+});
+
+test("uploaded HTML is served only into an iframe, sandboxed to an opaque origin with no network", async () => {
+	const b = await api.board();
+	assert.equal((await api.html(b, "ui-live-before.html")).status, 200);
+	const res = await api.frame(b.id, "ui-live-before.html");
+	assert.equal(res.status, 200);
+	assert.equal(await res.text(), page("ui-live-before.html"));
+	assert.match(res.headers.get("content-type"), /^text\/html/);
+	assert.equal(res.headers.get("content-security-policy"), SANDBOX, "scripts run, but without its origin, forms, popups, top navigation or network");
+	for (const [h, v] of [["cache-control", "no-store"], ["referrer-policy", "no-referrer"], ["x-robots-tag", "noindex"], ["x-content-type-options", "nosniff"]]) assert.equal(res.headers.get(h), v, h);
+	for (const dest of ["document", "script", "", null])
+		assert.equal((await api.frame(b.id, "ui-live-before.html", dest)).status, 404, `a link opened as a page shows nothing (Sec-Fetch-Dest: ${dest})`);
+	assert.equal((await api.frame(b.id, "missing.html")).status, 404);
+});
+
+test("HTML uploads need the board's key and a GitHub sign-in, and one board takes one author", async () => {
+	const b = await api.board();
+	assert.equal((await api.html({ id: b.id, key: "nope" }, "a.html")).status, 401, "the board key first");
+	for (const gh of [null, "gho_wrong"]) {
+		const r = await api.html(b, "a.html", page("a"), gh);
+		assert.equal(r.status, 401, `token ${gh}`);
+		assert.match((await r.json()).error, /bin\/review-board login/, "the error says how to sign in");
+	}
+	assert.equal((await api.html(b, "a.html")).status, 200, "alice signs the board's first HTML");
+	const other = await api.html(b, "b.html", page("b"), "gho_bob");
+	assert.equal(other.status, 403, "another login cannot add HTML to alice's board");
+	assert.match((await other.json()).error, /alice/);
+	assert.equal((await api.frame(b.id, "b.html")).status, 404, "nothing was stored");
+	assert.equal((await api.html(b, "big.html", "x".repeat(256 * 1024 + 1))).status, 413, "at most 256 KB a file");
+	assert.equal((await api.html(b, "max.html", "x".repeat(256 * 1024))).status, 200);
+});
+
+test("a board shows HTML cards only for files uploaded to it, and names their author", async () => {
+	const b = await api.board();
+	const bad = await api.publish(b, data({ items: [htmlItem()] }));
+	assert.equal(bad.status, 400, "an html card cannot point at a file the board does not have");
+	assert.match((await bad.json()).error, /ui-live: before/);
+	await api.html(b, "ui-live-before.html");
+	assert.equal((await api.publish(b, data({ items: [htmlItem()] }))).status, 400, "both files must be there");
+	await api.html(b, "ui-live-after.html");
+	assert.equal((await api.publish(b, data({ items: [htmlItem({ before: "img/ui-a-before.webp" })] }))).status, 400, "html cards take html files only");
+	assert.equal((await api.publish(b, data({ items: [htmlItem({ h: "600px" })] }))).status, 400, "sizes are numbers");
+	assert.equal((await api.publish(b, data({ items: [htmlItem()], htmlBy: "mallory" }))).status, 200);
+	const html = await (await api.call(`/b/${b.id}/`)).text();
+	assert.ok(html.includes('"htmlBy":"alice"'), "the author is the login GitHub vouched for");
+	assert.doesNotMatch(html, /mallory/, "not a name from the uploaded data");
+
+	const plain = await api.board();
+	await api.publish(plain);
+	assert.doesNotMatch(await (await api.call(`/b/${plain.id}/`)).text(), /"htmlBy":/, "boards without HTML name nobody");
+});
+
+test("/api/config gives the GitHub app's client id; without one, HTML is off", async () => {
+	assert.deepEqual(await (await api.call("/api/config")).json(), { html: true, github_client_id: "Ov23liU7Dzen9QQd4ljB" }, "from the vars in wrangler.jsonc");
+	const w = await start({ GITHUB_CLIENT_ID: "" });
+	const c = client((await w.url).origin);
+	try {
+		assert.deepEqual(await (await c.call("/api/config")).json(), { html: false, github_client_id: null });
+		const b = await c.board();
+		const r = await c.html(b, "a.html");
+		assert.equal(r.status, 501);
+		assert.match((await r.json()).error, /HTML/);
+	} finally {
+		await w.dispose();
+	}
 });
 
 test("votes, comments and Done persist per board and come back to the board's key", async () => {
@@ -185,11 +271,13 @@ test("a board's key deletes the board before it expires", async () => {
 	const b = await api.board();
 	const other = await api.board();
 	await api.img(b, "a.webp");
+	await api.html(b, "a.html");
 	await api.publish(b);
 	assert.equal((await api.call(`/api/boards/${b.id}`, { method: "DELETE", auth: other.key })).status, 401, "not with another board's key");
 	assert.equal((await api.call(`/api/boards/${b.id}`, { method: "DELETE", auth: b.key })).status, 200);
 	assert.equal((await api.call(`/b/${b.id}/`)).status, 404, "the page is gone");
 	assert.equal((await api.call(`/b/${b.id}/img/a.webp`)).status, 404, "its images are gone");
+	assert.equal((await api.frame(b.id, "a.html")).status, 404, "its HTML is gone");
 	assert.equal((await api.votes(b)).status, 404, "its votes and key are gone");
 });
 
@@ -241,6 +329,8 @@ test("limits: boards per IP per hour, images and bytes per board; the admin skip
 		assert.equal((await c.img(b, "b.webp", webp(40))).status, 200);
 		assert.equal((await c.img(b, "c.webp", webp(16))).status, 413, "at most 2 images");
 		assert.equal((await c.img(b, "b.webp", webp(80))).status, 413, "at most 0.0001 MB (104 bytes) in all");
+		assert.equal((await c.html(b, "a.html", "x".repeat(30))).status, 413, "HTML counts toward the same bytes");
+		assert.equal((await c.html(b, "a.html", "x".repeat(20))).status, 200, "but not toward the image count");
 	} finally {
 		await w.dispose();
 	}

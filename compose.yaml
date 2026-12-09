@@ -25,6 +25,7 @@ services:
       REVIEW_BOARD_ROOT: ${REVIEW_BOARD_ROOT:-/tmp/review-board}
       REVIEW_BOARD_URL: ${REVIEW_BOARD_URL:-}
       REVIEW_BOARD_TOKEN: ${REVIEW_BOARD_TOKEN:-}
+      REVIEW_BOARD_GITHUB_TOKEN: ${REVIEW_BOARD_GITHUB_TOKEN:-}
     volumes:
       - ./server:/opt/rb/server:ro
       # Same path inside and out, so commands take the host's absolute review dirs as they are.
