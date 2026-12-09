@@ -46,6 +46,14 @@ REVIEW_BOARD_TOKEN=<the admin token from step 2>
 
 With the token, your boards skip the hourly limit. Without it, the plugin publishes like any public user.
 
+## 4. Live HTML cards (optional)
+
+HTML cards are uploaded only by a user who signed in with GitHub (`bin/review-board login`), and your server needs its own GitHub OAuth App for that. Without one, HTML is off: uploads get 501 and the plugin sends HTML cards as screenshots.
+
+1. Register an OAuth App (GitHub → Settings → Developer settings → OAuth Apps → New OAuth App). Any homepage and callback URL will do; the device flow uses neither. Tick **Enable Device Flow**. No client secret is needed.
+2. Put its Client ID into `GITHUB_CLIENT_ID` in `vars` in `worker/wrangler.jsonc` (the file holds the public server's id; replace it), or pass `--var GITHUB_CLIENT_ID:<id>` at every deploy, and deploy.
+3. On each machine: `bin/review-board login`. It reads the Client ID from your server (`REVIEW_BOARD_URL`), so nothing else is configured.
+
 ## Settings
 
 Set them in `vars` in `worker/wrangler.jsonc`, or per deploy with `--var NAME:value`, which wins over the file. A deploy without `--keep-vars` resets vars to what the file and the `--var` flags say.
@@ -55,7 +63,8 @@ Set them in `vars` in `worker/wrangler.jsonc`, or per deploy with `--var NAME:va
 | `PUBLIC_UPLOADS` | `true` | `false` makes a private server: only `API_TOKEN` creates boards. Existing boards keep working |
 | `CREATE_LIMIT_PER_HOUR` | `20` | new boards per client IP per hour; the admin token skips it |
 | `BOARD_MAX_IMAGES` | `200` | images per board |
-| `BOARD_MAX_MB` | `25` | megabytes of images per board |
+| `BOARD_MAX_MB` | `25` | megabytes of images and HTML per board (an HTML file is at most 256 KB) |
+| `GITHUB_CLIENT_ID` | the public server's app | the GitHub OAuth App for `login`; empty turns live HTML cards off |
 | `RETENTION_DAYS` | `90` | days a board, its images and votes are kept after its last build |
 
 A private team server, for example:

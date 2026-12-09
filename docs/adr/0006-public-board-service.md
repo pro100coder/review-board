@@ -1,6 +1,6 @@
 # ADR-0006: review-board is a public board service with per-board keys and server-rendered pages
 
-- **Status:** Accepted
+- **Status:** Accepted (the "only data is uploaded" point and the rejected GitHub sign-in are superseded by [ADR-0008](0008-live-html-cards-after-github-sign-in.md))
 - **Date:** 2026-12-02
 - **Deciders:** repo owner
 

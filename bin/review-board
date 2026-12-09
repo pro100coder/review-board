@@ -4,10 +4,12 @@
 #   review-board init <review_dir> <title> '<groups json>'
 #   review-board build <review_dir>       renders, uploads, prints the board url
 #   review-board decisions <review_dir>   reads the owner's votes back from the server
+#   review-board login                    GitHub sign-in for live HTML cards; saves the token below
 # Optional settings come from the environment or ~/.config/review-board/env:
-#   REVIEW_BOARD_URL    your own server (SELF-HOSTING.md)
-#   REVIEW_BOARD_TOKEN  that server's admin token (skips its public limits)
-#   REVIEW_BOARD_ROOT   the folder the container may write to (default: below)
+#   REVIEW_BOARD_URL           your own server (SELF-HOSTING.md)
+#   REVIEW_BOARD_TOKEN         that server's admin token (skips its public limits)
+#   REVIEW_BOARD_GITHUB_TOKEN  written by login; without it HTML cards go up as screenshots
+#   REVIEW_BOARD_ROOT          the folder the container may write to (default: below)
 set -eu
 env_file="${REVIEW_BOARD_ENV:-$HOME/.config/review-board/env}"
 # shellcheck disable=SC1090
@@ -20,9 +22,14 @@ if [ -z "${REVIEW_BOARD_ROOT:-}" ]; then
 	case "$REVIEW_BOARD_ROOT" in / | "$HOME" | "$(cd "$HOME" && pwd -P)") REVIEW_BOARD_ROOT="$data" ;; esac
 fi
 mkdir -p "$data"
+# login writes the token into the env file, so its folder is the one extra mount, for login only.
+[ "${1:-}" = login ] && env_dir="$(mkdir -p "$(dirname "$env_file")" && cd "$(dirname "$env_file")" && pwd -P)"
 cd "$(dirname "$0")/.."
 # The prebuilt image of this plugin version, pulled from ghcr.io; built locally when it cannot be.
 RB_TAG="$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' .claude-plugin/plugin.json)"
-export REVIEW_BOARD_URL="${REVIEW_BOARD_URL:-}" REVIEW_BOARD_TOKEN="${REVIEW_BOARD_TOKEN:-}" REVIEW_BOARD_ROOT RB_TAG
+export REVIEW_BOARD_URL="${REVIEW_BOARD_URL:-}" REVIEW_BOARD_TOKEN="${REVIEW_BOARD_TOKEN:-}" REVIEW_BOARD_GITHUB_TOKEN="${REVIEW_BOARD_GITHUB_TOKEN:-}" REVIEW_BOARD_ROOT RB_TAG
 export RB_USER="$(id -u):$(id -g)"
+if [ "${1:-}" = login ]; then
+	exec docker compose --progress quiet run --rm -T -v "$env_dir:$env_dir" -e REVIEW_BOARD_ENV="$env_dir/$(basename "$env_file")" cli node server/cli.mjs login
+fi
 exec docker compose --progress quiet run --rm -T cli node server/cli.mjs "$@"

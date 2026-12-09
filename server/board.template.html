@@ -155,7 +155,7 @@ h1 { font-size: 24px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.
 .stats span + span::before { content: "·"; margin-right: 6px; color: var(--faint) }
 .stats b { color: var(--ink); font-weight: 600 }
 .sync { margin: 0; color: var(--talk) }
-.done-note { margin: 0; font-size: 12px; color: var(--muted) }
+.done-note, .html-by { margin: 0; font-size: 12px; color: var(--muted) }
 .local-note { margin: 4px 0 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--head); color: var(--muted); font-size: 12px; max-width: 80ch }
 /* Finish with cards still open: a check under the button instead of finishing silently. */
 .acts { position: relative }
@@ -234,6 +234,13 @@ article.item[data-dec="no"] .stage, article.item[data-dec="no"] .textcmp { opaci
 .sbs img { display: block; width: 100%; height: auto; border-radius: 6px; box-shadow: 0 0 0 1px var(--line) }
 .compare input[type="range"] { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize }
 .compare[data-mode="before"] input, .compare[data-mode="after"] input { pointer-events: none }
+/* Live HTML: the pages are drawn at their own width and scaled to the column (--k). The range input
+   would cover them, so it keeps the keyboard only and the handle takes the drag; each page stays
+   clickable where it shows, because clip-path also clips hit-testing. */
+.compare.live iframe { position: absolute; top: 0; left: 0; border: 0; display: block; background: #fff; transform-origin: 0 0; transform: scale(var(--k, 1)) }
+.compare.live input { pointer-events: none }
+.compare.live .handle { pointer-events: auto; cursor: ew-resize; touch-action: none }
+.compare.live .handle::before { content: ""; position: absolute; inset: 0 -8px }
 .compare:has(input:focus-visible) { outline: 2px solid var(--link); outline-offset: 2px }
 
 /* Marks: strokes in an SVG stretched over the shot (0–1 coordinates), numbered pins in HTML on top. */
@@ -460,6 +467,7 @@ article[data-dec="discuss"] .thread:not(:has(.comment)) .c-form { background: va
       <p class="lead" id="lead"></p>
       <p class="sync" id="sync" hidden></p>
       <p class="done-note" id="done-note" hidden></p>
+      <p class="html-by" id="html-by" hidden>HTML by <a target="_blank" rel="noopener noreferrer"></a></p>
       <p class="local-note" id="local-note" hidden>Local preview: votes and comments work on the board at the agent's link, not in this file.</p>
     </header>
     <div class="board" id="main"></div>
@@ -515,6 +523,13 @@ const store = {
 document.getElementById("title").textContent = BOARD.title ?? "";
 document.getElementById("crumb").textContent = BOARD.title ?? "";
 document.getElementById("lead").textContent = BOARD.lead ?? "";
+// Set by the Worker from the GitHub login that uploaded the board's HTML, never from the agent's data.
+if (BOARD.htmlBy) {
+  const by = document.querySelector("#html-by a");
+  by.textContent = "@" + BOARD.htmlBy;
+  by.href = "https://github.com/" + encodeURIComponent(BOARD.htmlBy);
+  by.parentElement.hidden = false;
+}
 if (!DATA.some((it) => it.severity === "high")) document.querySelector('.chip[data-f="high"]').hidden = true;
 
 // db: null until the viewer answers; stays null when this view has no shared store.
@@ -584,6 +599,8 @@ function render() {
     </section>`).join("") : `<div class="empty"><p>Nothing matches this filter.</p><button type="button" class="btn" data-reset>Show all cards</button></div>`;
 
   document.querySelectorAll(".compare").forEach(wire);
+  fit.disconnect();
+  document.querySelectorAll(".compare.live").forEach((c) => fit.observe(c));
   observe();
   stats();
   paintReviews();
@@ -626,6 +643,23 @@ function imageBlock(it) {
     </div>`;
 }
 
+// A live HTML card: the two pages stacked under the slider at the frame's own size, scaled down to
+// the column by `fit`. No side by side and no marks: marks are drawn onto shots.
+function htmlBlock(it) {
+  const frame = (side, label) => `<iframe class="${side}" src="${esc(it[side])}" title="${label}: ${esc(it.element)}" sandbox="allow-scripts" loading="lazy" style="width:${it.w}px;height:${it.h}px"></iframe>`;
+  return `<div class="toolbar"><div class="seg" role="group" aria-label="Comparison mode">${[["before", "Before"], ["split", "Slider"], ["after", "After"]].map(([m, l]) =>
+        `<button type="button" data-m="${m}" aria-pressed="${m === "split"}">${l}</button>`).join("")}</div></div>
+    <div class="stage" data-mode="split">
+      <div class="cap" style="max-width:${it.w}px" aria-hidden="true"><span class="l">Before</span><span class="r">After</span></div>
+      <div class="compare live" data-mode="split" data-w="${it.w}" style="max-width:${it.w}px;aspect-ratio:${it.w}/${it.h}">
+        ${frame("before", "Before")}${frame("after", "After")}
+        <span class="handle"></span>
+        <input type="range" min="0" max="100" value="50" aria-label="Before/after divider: ${esc(it.element)}">
+      </div>
+    </div>`;
+}
+const fit = new ResizeObserver((es) => es.forEach((e) => e.target.style.setProperty("--k", e.contentRect.width / e.target.dataset.w)));
+
 // Word-level diff (LCS) so a copy change shows exactly which words go and which come.
 function diffWords(a, b) {
   const A = a.split(/(\s+)/), B = b.split(/(\s+)/);
@@ -662,7 +696,7 @@ function card(it) {
       <span class="who"></span><div class="dec-slot"></div><span class="pill" data-st=""><i class="st"></i><span>Open</span></span>
     </div>
     <div class="notes"><b aria-hidden="true">−</b><p class="was" aria-label="Problem">${esc(it.problem)}</p><b aria-hidden="true">+</b><p aria-label="Change">${esc(it.change)}</p></div>
-    ${it.kind === "image" ? imageBlock(it) : textBlock(it)}
+    ${it.kind === "image" ? imageBlock(it) : it.kind === "html" ? htmlBlock(it) : textBlock(it)}
     ${it.proto ? `<div class="foot">${esc(it.proto)}</div>` : ""}
     <div class="review" data-id="${esc(it.id)}">
       <div class="thread"><div class="c-list"></div>
@@ -854,6 +888,18 @@ document.getElementById("main").addEventListener("pointerout", (e) => {
 function wire(cmp) {
   const range = cmp.querySelector("input");
   range.addEventListener("input", () => cmp.style.setProperty("--pos", range.value + "%"));
+  // Live cards: the range input lets clicks through to the pages, so the handle is dragged instead.
+  const handle = cmp.classList.contains("live") && cmp.querySelector(".handle");
+  if (handle) handle.addEventListener("pointerdown", (e) => {
+    handle.setPointerCapture(e.pointerId);
+    const move = (ev) => {
+      const r = cmp.getBoundingClientRect();
+      range.value = Math.round(Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)) * 100);
+      range.dispatchEvent(new Event("input"));
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("lostpointercapture", () => handle.removeEventListener("pointermove", move), { once: true });
+  });
   const art = cmp.closest("article");
   art.querySelector(".seg").addEventListener("click", (e) => {
     const b = e.target.closest("button"); if (!b) return;

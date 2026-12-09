@@ -22,7 +22,10 @@
 		"PUBLIC_UPLOADS": "true",
 		"CREATE_LIMIT_PER_HOUR": "20",
 		"BOARD_MAX_IMAGES": "200",
-		"BOARD_MAX_MB": "25"
+		"BOARD_MAX_MB": "25",
+		// The GitHub OAuth App (device flow, no scopes) that `bin/review-board login` signs in with.
+		// Empty: live HTML cards are off, and HTML uploads get 501 (SELF-HOSTING.md).
+		"GITHUB_CLIENT_ID": "Ov23liU7Dzen9QQd4ljB"
 	},
 	"migrations": [
 		{ "tag": "v1", "new_sqlite_classes": ["Board"] },

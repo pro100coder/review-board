@@ -38,5 +38,6 @@ A bug fix, refactor, or feature that slots into existing patterns does **not** n
 | [0003](0003-review-board-on-cloudflare.md) | review-board boards are served and stored by a Cloudflare Worker | Accepted (ids, domain and retention amended by 0004) |
 | [0004](0004-review-board-uuid-links-and-retention.md) | review-board boards live at a UUID link on review-board.pro100coder.dev for 90 days | Accepted (upload access and domain config amended by 0006) |
 | [0005](0005-review-board-own-repository.md) | review-board lives in its own repository, which is also its marketplace | Accepted |
-| [0006](0006-public-board-service.md) | review-board is a public board service with per-board keys and server-rendered pages | Accepted |
+| [0006](0006-public-board-service.md) | review-board is a public board service with per-board keys and server-rendered pages | Accepted (no uploaded HTML and no GitHub sign-in superseded by 0008) |
 | [0007](0007-past-reviews-in-the-browser.md) | Past reviews are listed from the browser, with the server's deletion date in the page data | Accepted |
+| [0008](0008-live-html-cards-after-github-sign-in.md) | Live HTML cards, uploaded only after a GitHub sign-in | Accepted |
